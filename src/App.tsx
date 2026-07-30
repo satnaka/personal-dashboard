@@ -65,7 +65,7 @@ export default function App() {
       <aside className="app-sidebar">
         <div className="sidebar-brand">
           <span className="brand-mark">S</span>
-          <span className="sidebar-label">
+          <span className="sidebar-label brand-copy">
             <strong>ShiftOps</strong>
             <small>Personal dashboard</small>
           </span>

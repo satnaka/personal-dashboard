@@ -114,7 +114,7 @@ a:focus-visible {
 }
 
 .app-shell.is-sidebar-collapsed {
-  grid-template-columns: 68px minmax(0, 1fr);
+  grid-template-columns: 116px minmax(0, 1fr);
 }
 
 .app-sidebar {
@@ -291,9 +291,29 @@ a:focus-visible {
   display: none;
 }
 
+.is-sidebar-collapsed .brand-copy {
+  display: flex;
+}
+
 .is-sidebar-collapsed .sidebar-brand {
-  justify-content: center;
-  padding-inline: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-inline: 10px;
+}
+
+.is-sidebar-collapsed .sidebar-brand .brand-mark {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+  border-radius: 8px;
+}
+
+.is-sidebar-collapsed .sidebar-brand strong {
+  font-size: 12px;
+}
+
+.is-sidebar-collapsed .sidebar-brand small {
+  display: none;
 }
 
 .is-sidebar-collapsed .sidebar-nav {
