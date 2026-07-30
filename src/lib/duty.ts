@@ -1,7 +1,11 @@
 export const HOURS_PER_MONTH = 192;
 export const NIGHT_DIFFERENTIAL_RATE = 45;
+export const DEFAULT_PATTERN_START = "2026-08-02";
+export const DEFAULT_PATTERN_END = "2026-12-31";
+export const SHIFT_PATTERN_TEXT = "6 Early · 2 Off · 6 Night · 2 Off · 6 Late · 2 Off";
 
-export type ShiftType = "day" | "night" | "ext" | "rdot" | "off";
+export type RosterShiftType = "early" | "night" | "late" | "off";
+export type ShiftType = RosterShiftType | "ext" | "rdot";
 
 export interface DutyShift {
   id: string;
@@ -12,6 +16,7 @@ export interface DutyShift {
   hours: number;
   nightEligible: boolean;
   notes: string;
+  source?: "manual" | "pattern";
 }
 
 export interface SalarySettings {
@@ -29,16 +34,22 @@ export interface ShiftTypeDefinition {
 
 export const SHIFT_TYPES: ShiftTypeDefinition[] = [
   {
-    id: "day",
-    label: "Day duty",
-    shortLabel: "DAY",
-    description: "Scheduled daytime duty"
+    id: "early",
+    label: "Early shift",
+    shortLabel: "E",
+    description: "06:00–14:00"
   },
   {
     id: "night",
-    label: "Night duty",
-    shortLabel: "NGT",
-    description: "Scheduled night duty"
+    label: "Night shift",
+    shortLabel: "N",
+    description: "22:00–06:00"
+  },
+  {
+    id: "late",
+    label: "Late shift",
+    shortLabel: "L",
+    description: "14:00–22:00"
   },
   {
     id: "ext",
@@ -54,11 +65,27 @@ export const SHIFT_TYPES: ShiftTypeDefinition[] = [
   },
   {
     id: "off",
-    label: "Rest day",
+    label: "Off day",
     shortLabel: "OFF",
-    description: "Scheduled rest day"
+    description: "Scheduled day off"
   }
 ];
+
+const SHIFT_PATTERN_CYCLE: RosterShiftType[] = [
+  ...Array<RosterShiftType>(6).fill("early"),
+  ...Array<RosterShiftType>(2).fill("off"),
+  ...Array<RosterShiftType>(6).fill("night"),
+  ...Array<RosterShiftType>(2).fill("off"),
+  ...Array<RosterShiftType>(6).fill("late"),
+  ...Array<RosterShiftType>(2).fill("off")
+];
+
+const ROSTER_TIMES: Record<RosterShiftType, { startTime: string; endTime: string }> = {
+  early: { startTime: "06:00", endTime: "14:00" },
+  night: { startTime: "22:00", endTime: "06:00" },
+  late: { startTime: "14:00", endTime: "22:00" },
+  off: { startTime: "00:00", endTime: "00:00" }
+};
 
 export const DEFAULT_SALARY_SETTINGS: SalarySettings = {
   totalSalary: 12000,
@@ -81,7 +108,8 @@ export function calculateOvertime(
     .reduce((total, shift) => total + shift.hours, 0);
   const nightCount = monthlyShifts.filter((shift) => shift.nightEligible).length;
   const dutyCount = monthlyShifts.filter(
-    (shift) => shift.type === "day" || shift.type === "night"
+    (shift) =>
+      shift.type === "early" || shift.type === "night" || shift.type === "late"
   ).length;
   const overtimeHours = extHours + rdotHours;
   const regularHourlyRate = settings.totalSalary / HOURS_PER_MONTH;
@@ -133,6 +161,48 @@ export function getCalendarDays(month: Date) {
     date.setDate(calendarStart.getDate() + index);
     return date;
   });
+}
+
+export function isRosterShiftType(type: ShiftType): type is RosterShiftType {
+  return type === "early" || type === "night" || type === "late" || type === "off";
+}
+
+export function generateShiftPattern(startDate: string, endDate: string): DutyShift[] {
+  const start = parseDateKey(startDate);
+  const end = parseDateKey(endDate);
+
+  if (
+    !Number.isFinite(start.getTime()) ||
+    !Number.isFinite(end.getTime()) ||
+    end.getTime() < start.getTime()
+  ) {
+    return [];
+  }
+
+  const shifts: DutyShift[] = [];
+  const cursor = new Date(start);
+  let cycleIndex = 0;
+
+  while (cursor.getTime() <= end.getTime()) {
+    const type = SHIFT_PATTERN_CYCLE[cycleIndex % SHIFT_PATTERN_CYCLE.length];
+    const date = toDateKey(cursor);
+    const times = ROSTER_TIMES[type];
+    shifts.push({
+      id: `shift-pattern-${date}`,
+      date,
+      type,
+      startTime: times.startTime,
+      endTime: times.endTime,
+      hours: 0,
+      nightEligible: type === "night",
+      notes: "",
+      source: "pattern"
+    });
+    cursor.setDate(cursor.getDate() + 1);
+    cycleIndex += 1;
+  }
+
+  return shifts;
 }
 
 export function formatMoney(value: number) {

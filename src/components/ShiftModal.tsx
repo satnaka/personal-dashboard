@@ -18,8 +18,12 @@ interface ShiftModalProps {
 
 function getDefaultTimes(type: ShiftType) {
   switch (type) {
+    case "early":
+      return { startTime: "06:00", endTime: "14:00" };
     case "night":
-      return { startTime: "19:00", endTime: "07:00" };
+      return { startTime: "22:00", endTime: "06:00" };
+    case "late":
+      return { startTime: "14:00", endTime: "22:00" };
     case "ext":
       return { startTime: "18:00", endTime: "20:00" };
     case "rdot":
@@ -27,7 +31,7 @@ function getDefaultTimes(type: ShiftType) {
     case "off":
       return { startTime: "00:00", endTime: "00:00" };
     default:
-      return { startTime: "07:00", endTime: "19:00" };
+      return { startTime: "06:00", endTime: "14:00" };
   }
 }
 
@@ -40,9 +44,9 @@ export function ShiftModal({
   onDelete
 }: ShiftModalProps) {
   const [shiftDate, setShiftDate] = useState(date);
-  const [type, setType] = useState<ShiftType>("day");
-  const [startTime, setStartTime] = useState("07:00");
-  const [endTime, setEndTime] = useState("19:00");
+  const [type, setType] = useState<ShiftType>("early");
+  const [startTime, setStartTime] = useState("06:00");
+  const [endTime, setEndTime] = useState("14:00");
   const [hours, setHours] = useState("2");
   const [nightEligible, setNightEligible] = useState(false);
   const [notes, setNotes] = useState("");
@@ -52,7 +56,7 @@ export function ShiftModal({
       return;
     }
 
-    const nextType = shift?.type ?? "day";
+    const nextType = shift?.type ?? "early";
     const defaults = getDefaultTimes(nextType);
     setShiftDate(shift?.date ?? date);
     setType(nextType);

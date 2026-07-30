@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateOvertime,
+  DEFAULT_PATTERN_END,
+  DEFAULT_PATTERN_START,
+  generateShiftPattern,
   getCalendarDays,
   type DutyShift,
   type SalarySettings,
@@ -86,5 +89,56 @@ describe("calendar generation", () => {
     expect(days).toHaveLength(42);
     expect(toDateKey(days[0])).toBe("2026-06-29");
     expect(toDateKey(days[41])).toBe("2026-08-09");
+  });
+});
+
+describe("rotating shift pattern", () => {
+  const pattern = generateShiftPattern(DEFAULT_PATTERN_START, DEFAULT_PATTERN_END);
+
+  it("plots the requested rotation from 2 August through 31 December", () => {
+    expect(pattern).toHaveLength(152);
+    expect(pattern[0]).toMatchObject({
+      date: "2026-08-02",
+      type: "early",
+      startTime: "06:00",
+      endTime: "14:00"
+    });
+    expect(pattern[pattern.length - 1]).toMatchObject({
+      date: "2026-12-31",
+      type: "off"
+    });
+  });
+
+  it("repeats six Early, two Off, six Night, two Off, six Late, two Off", () => {
+    const expectedDates = new Map([
+      ["2026-08-07", "early"],
+      ["2026-08-08", "off"],
+      ["2026-08-09", "off"],
+      ["2026-08-10", "night"],
+      ["2026-08-15", "night"],
+      ["2026-08-16", "off"],
+      ["2026-08-17", "off"],
+      ["2026-08-18", "late"],
+      ["2026-08-23", "late"],
+      ["2026-08-24", "off"],
+      ["2026-08-25", "off"],
+      ["2026-08-26", "early"],
+      ["2026-08-31", "early"]
+    ]);
+
+    expectedDates.forEach((type, date) => {
+      expect(pattern.find((shift) => shift.date === date)?.type).toBe(type);
+    });
+  });
+
+  it("marks only Night shifts for the night differential", () => {
+    expect(pattern.filter((shift) => shift.nightEligible)).toHaveLength(
+      pattern.filter((shift) => shift.type === "night").length
+    );
+    expect(pattern.find((shift) => shift.date === "2026-08-10")).toMatchObject({
+      startTime: "22:00",
+      endTime: "06:00",
+      nightEligible: true
+    });
   });
 });

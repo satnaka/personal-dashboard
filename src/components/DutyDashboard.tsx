@@ -7,16 +7,21 @@ import {
   ExternalLink,
   Moon,
   Plus,
+  Repeat2,
   Search,
   ShieldCheck,
   X
 } from "lucide-react";
 import {
   calculateOvertime,
+  DEFAULT_PATTERN_START,
   formatHours,
   formatMoney,
+  generateShiftPattern,
   getCalendarDays,
   getShiftDefinition,
+  isRosterShiftType,
+  parseDateKey,
   SHIFT_TYPES,
   toDateKey,
   type DutyShift,
@@ -30,6 +35,7 @@ import {
   persistSalarySettings
 } from "../lib/dutyStorage";
 import { ShiftModal } from "./ShiftModal";
+import { ShiftPatternModal } from "./ShiftPatternModal";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -72,7 +78,11 @@ export function DutyDashboard({
 }: DutyDashboardProps) {
   const now = useMemo(() => new Date(), []);
   const [currentMonth, setCurrentMonth] = useState(
-    () => new Date(now.getFullYear(), now.getMonth(), 1)
+    () => {
+      const patternStart = parseDateKey(DEFAULT_PATTERN_START);
+      const visibleDate = now.getTime() < patternStart.getTime() ? patternStart : now;
+      return new Date(visibleDate.getFullYear(), visibleDate.getMonth(), 1);
+    }
   );
   const [shifts, setShifts] = useState<DutyShift[]>(loadDutyShifts);
   const [salary, setSalary] = useState<SalarySettings>(loadSalarySettings);
@@ -83,6 +93,7 @@ export function DutyDashboard({
   const [modalDate, setModalDate] = useState(toDateKey(now));
   const [editingShift, setEditingShift] = useState<DutyShift | undefined>();
   const [payPanelOpen, setPayPanelOpen] = useState(false);
+  const [patternModalOpen, setPatternModalOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const lastPayPanelRequest = useRef(0);
 
@@ -212,6 +223,33 @@ export function DutyDashboard({
       ...current,
       [field]: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
     }));
+  }
+
+  function pasteShiftPattern(startDate: string, endDate: string) {
+    const patternShifts = generateShiftPattern(startDate, endDate);
+    setShifts((current) =>
+      sortShifts([
+        ...current.filter(
+          (shift) =>
+            shift.date < startDate ||
+            shift.date > endDate ||
+            !isRosterShiftType(shift.type)
+        ),
+        ...patternShifts
+      ])
+    );
+    setVisibleTypes((current) => {
+      const next = new Set(current);
+      next.add("early");
+      next.add("night");
+      next.add("late");
+      next.add("off");
+      return next;
+    });
+    onSearchChange("");
+    const pastedStart = parseDateKey(startDate);
+    setCurrentMonth(new Date(pastedStart.getFullYear(), pastedStart.getMonth(), 1));
+    setPatternModalOpen(false);
   }
 
   const currentMonthKey = `${currentMonth.getFullYear()}-${String(
@@ -379,6 +417,14 @@ export function DutyDashboard({
             >
               <CircleDollarSign size={16} />
               Pay summary
+            </button>
+            <button
+              className="toolbar-pattern-button"
+              type="button"
+              onClick={() => setPatternModalOpen(true)}
+            >
+              <Repeat2 size={16} />
+              Shift pattern
             </button>
             <button className="toolbar-add-button" type="button" onClick={() => openNewShift()}>
               <Plus size={16} />
@@ -590,6 +636,12 @@ export function DutyDashboard({
           </aside>
         </div>
       )}
+
+      <ShiftPatternModal
+        open={patternModalOpen}
+        onClose={() => setPatternModalOpen(false)}
+        onPaste={pasteShiftPattern}
+      />
 
       <ShiftModal
         open={modalOpen}

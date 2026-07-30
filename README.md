@@ -5,6 +5,24 @@ A private calendar-first dashboard for tracking duty shifts, extension hours
 The responsive interface follows the PaceUI Ultimate Dashboard calendar pattern
 and includes persistent light and dark modes.
 
+## Shift rotation
+
+The calendar is initially populated from August 2 through December 31, 2026
+with a repeating 24-day rotation:
+
+```text
+6 Early shifts (06:00–14:00)
+2 days Off
+6 Night shifts (22:00–06:00)
+2 days Off
+6 Late shifts (14:00–22:00)
+2 days Off
+```
+
+Use **Shift pattern** in the calendar toolbar to copy the rotation and paste it
+over any chosen date range. Pasting replaces roster shifts in that range while
+preserving EXT and RDOT entries.
+
 ## Overtime calculation
 
 The calculator follows

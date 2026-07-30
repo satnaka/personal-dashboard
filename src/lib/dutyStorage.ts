@@ -1,21 +1,64 @@
 import type { DutyShift, SalarySettings } from "./duty";
-import { DEFAULT_SALARY_SETTINGS } from "./duty";
+import {
+  DEFAULT_PATTERN_END,
+  DEFAULT_PATTERN_START,
+  DEFAULT_SALARY_SETTINGS,
+  generateShiftPattern,
+  isRosterShiftType
+} from "./duty";
 
 const SHIFT_STORAGE_KEY = "shiftbook.duty-shifts.v1";
 const SALARY_STORAGE_KEY = "shiftbook.salary-settings.v1";
+const PATTERN_SEED_KEY = "shiftbook.pattern-seed.v1";
+const PATTERN_SEED_VERSION = "aug-dec-2026";
 
-export function loadDutyShifts(): DutyShift[] {
-  try {
-    const stored = localStorage.getItem(SHIFT_STORAGE_KEY);
-    if (!stored) {
-      return [];
-    }
+function sortShifts(shifts: DutyShift[]) {
+  return [...shifts].sort((a, b) =>
+    `${a.date}T${a.startTime}`.localeCompare(`${b.date}T${b.startTime}`)
+  );
+}
 
-    const parsed = JSON.parse(stored);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
+function normalizeStoredShifts(value: unknown): DutyShift[] {
+  if (!Array.isArray(value)) {
     return [];
   }
+
+  return value
+    .filter((entry): entry is DutyShift => Boolean(entry && typeof entry === "object"))
+    .map((entry) =>
+      (entry as unknown as { type?: string }).type === "day"
+        ? { ...entry, type: "early" as const }
+        : entry
+    );
+}
+
+export function loadDutyShifts(): DutyShift[] {
+  let storedShifts: DutyShift[] = [];
+
+  try {
+    const stored = localStorage.getItem(SHIFT_STORAGE_KEY);
+    if (stored) {
+      storedShifts = normalizeStoredShifts(JSON.parse(stored));
+    }
+  } catch {
+    storedShifts = [];
+  }
+
+  if (localStorage.getItem(PATTERN_SEED_KEY) !== PATTERN_SEED_VERSION) {
+    const preservedShifts = storedShifts.filter(
+      (shift) =>
+        shift.date < DEFAULT_PATTERN_START ||
+        shift.date > DEFAULT_PATTERN_END ||
+        !isRosterShiftType(shift.type)
+    );
+    localStorage.setItem(PATTERN_SEED_KEY, PATTERN_SEED_VERSION);
+    return sortShifts([
+      ...preservedShifts,
+      ...generateShiftPattern(DEFAULT_PATTERN_START, DEFAULT_PATTERN_END)
+    ]);
+  }
+
+  return sortShifts(storedShifts);
 }
 
 export function persistDutyShifts(shifts: DutyShift[]) {
