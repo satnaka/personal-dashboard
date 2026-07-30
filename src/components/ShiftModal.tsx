@@ -3,6 +3,8 @@ import { Moon, Trash2, X } from "lucide-react";
 import {
   SHIFT_TYPES,
   createShiftId,
+  getRosterTimes,
+  isRosterShiftType,
   type DutyShift,
   type ShiftType
 } from "../lib/duty";
@@ -17,21 +19,17 @@ interface ShiftModalProps {
 }
 
 function getDefaultTimes(type: ShiftType) {
+  if (isRosterShiftType(type)) {
+    return getRosterTimes(type);
+  }
+
   switch (type) {
-    case "early":
-      return { startTime: "06:00", endTime: "14:00" };
-    case "night":
-      return { startTime: "22:00", endTime: "06:00" };
-    case "late":
-      return { startTime: "14:00", endTime: "22:00" };
     case "ext":
       return { startTime: "18:00", endTime: "20:00" };
     case "rdot":
       return { startTime: "07:00", endTime: "15:00" };
-    case "off":
-      return { startTime: "00:00", endTime: "00:00" };
     default:
-      return { startTime: "06:00", endTime: "14:00" };
+      return getRosterTimes("early");
   }
 }
 
@@ -45,8 +43,8 @@ export function ShiftModal({
 }: ShiftModalProps) {
   const [shiftDate, setShiftDate] = useState(date);
   const [type, setType] = useState<ShiftType>("early");
-  const [startTime, setStartTime] = useState("06:00");
-  const [endTime, setEndTime] = useState("14:00");
+  const [startTime, setStartTime] = useState("07:00");
+  const [endTime, setEndTime] = useState("15:30");
   const [hours, setHours] = useState("2");
   const [nightEligible, setNightEligible] = useState(false);
   const [notes, setNotes] = useState("");

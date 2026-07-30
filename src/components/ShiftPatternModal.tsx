@@ -21,11 +21,11 @@ interface ShiftPatternModalProps {
 
 const COPY_TEXT = [
   "ShiftOps rotation — 24-day cycle",
-  "6 Early (06:00–14:00)",
+  "6 Early (07:00–15:30)",
   "2 Off",
-  "6 Night (22:00–06:00)",
+  "6 Night (23:00–07:30)",
   "2 Off",
-  "6 Late (14:00–22:00)",
+  "6 Late (15:00–23:30)",
   "2 Off",
   "Repeat from the selected start date."
 ].join("\n");

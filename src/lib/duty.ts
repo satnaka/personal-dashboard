@@ -37,19 +37,19 @@ export const SHIFT_TYPES: ShiftTypeDefinition[] = [
     id: "early",
     label: "Early shift",
     shortLabel: "E",
-    description: "06:00–14:00"
+    description: "07:00–15:30"
   },
   {
     id: "night",
     label: "Night shift",
     shortLabel: "N",
-    description: "22:00–06:00"
+    description: "23:00–07:30"
   },
   {
     id: "late",
     label: "Late shift",
     shortLabel: "L",
-    description: "14:00–22:00"
+    description: "15:00–23:30"
   },
   {
     id: "ext",
@@ -81,9 +81,9 @@ const SHIFT_PATTERN_CYCLE: RosterShiftType[] = [
 ];
 
 const ROSTER_TIMES: Record<RosterShiftType, { startTime: string; endTime: string }> = {
-  early: { startTime: "06:00", endTime: "14:00" },
-  night: { startTime: "22:00", endTime: "06:00" },
-  late: { startTime: "14:00", endTime: "22:00" },
+  early: { startTime: "07:00", endTime: "15:30" },
+  night: { startTime: "23:00", endTime: "07:30" },
+  late: { startTime: "15:00", endTime: "23:30" },
   off: { startTime: "00:00", endTime: "00:00" }
 };
 
@@ -165,6 +165,10 @@ export function getCalendarDays(month: Date) {
 
 export function isRosterShiftType(type: ShiftType): type is RosterShiftType {
   return type === "early" || type === "night" || type === "late" || type === "off";
+}
+
+export function getRosterTimes(type: RosterShiftType) {
+  return ROSTER_TIMES[type];
 }
 
 export function generateShiftPattern(startDate: string, endDate: string): DutyShift[] {

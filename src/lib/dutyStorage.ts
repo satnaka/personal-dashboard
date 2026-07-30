@@ -4,6 +4,7 @@ import {
   DEFAULT_PATTERN_START,
   DEFAULT_SALARY_SETTINGS,
   generateShiftPattern,
+  getRosterTimes,
   isRosterShiftType
 } from "./duty";
 
@@ -11,6 +12,8 @@ const SHIFT_STORAGE_KEY = "shiftbook.duty-shifts.v1";
 const SALARY_STORAGE_KEY = "shiftbook.salary-settings.v1";
 const PATTERN_SEED_KEY = "shiftbook.pattern-seed.v1";
 const PATTERN_SEED_VERSION = "aug-dec-2026";
+const PATTERN_TIMES_KEY = "shiftbook.pattern-times.v1";
+const PATTERN_TIMES_VERSION = "0700-1530-1500-2330-2300-0730";
 
 function sortShifts(shifts: DutyShift[]) {
   return [...shifts].sort((a, b) =>
@@ -56,6 +59,18 @@ export function loadDutyShifts(): DutyShift[] {
       ...preservedShifts,
       ...generateShiftPattern(DEFAULT_PATTERN_START, DEFAULT_PATTERN_END)
     ]);
+  }
+
+  if (localStorage.getItem(PATTERN_TIMES_KEY) !== PATTERN_TIMES_VERSION) {
+    const migratedShifts = storedShifts.map((shift) => {
+      if (shift.source !== "pattern" || !isRosterShiftType(shift.type)) {
+        return shift;
+      }
+
+      return { ...shift, ...getRosterTimes(shift.type) };
+    });
+    localStorage.setItem(PATTERN_TIMES_KEY, PATTERN_TIMES_VERSION);
+    return sortShifts(migratedShifts);
   }
 
   return sortShifts(storedShifts);

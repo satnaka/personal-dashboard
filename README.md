@@ -11,11 +11,11 @@ The calendar is initially populated from August 2 through December 31, 2026
 with a repeating 24-day rotation:
 
 ```text
-6 Early shifts (06:00–14:00)
+6 Early shifts (07:00–15:30)
 2 days Off
-6 Night shifts (22:00–06:00)
+6 Night shifts (23:00–07:30)
 2 days Off
-6 Late shifts (14:00–22:00)
+6 Late shifts (15:00–23:30)
 2 days Off
 ```
 

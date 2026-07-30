@@ -100,8 +100,8 @@ describe("rotating shift pattern", () => {
     expect(pattern[0]).toMatchObject({
       date: "2026-08-02",
       type: "early",
-      startTime: "06:00",
-      endTime: "14:00"
+      startTime: "07:00",
+      endTime: "15:30"
     });
     expect(pattern[pattern.length - 1]).toMatchObject({
       date: "2026-12-31",
@@ -136,8 +136,8 @@ describe("rotating shift pattern", () => {
       pattern.filter((shift) => shift.type === "night").length
     );
     expect(pattern.find((shift) => shift.date === "2026-08-10")).toMatchObject({
-      startTime: "22:00",
-      endTime: "06:00",
+      startTime: "23:00",
+      endTime: "07:30",
       nightEligible: true
     });
   });
