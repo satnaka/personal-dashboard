@@ -1,12 +1,15 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "personal-duty-dashboard",
+  "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-07-29",
-  "assets": {
-    "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  },
-  "observability": {
-    "enabled": true
-  }
+  "upload_source_maps": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "personal-duty-dashboard-db",
+      "database_id": "618dec87-8973-42b5-8770-d4d7b5a581dc",
+      "migrations_dir": "migrations"
+    }
+  ]
 }

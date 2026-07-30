@@ -20,7 +20,7 @@ interface ShiftPatternModalProps {
 }
 
 const COPY_TEXT = [
-  "ShiftOps rotation — 24-day cycle",
+  "Personal dashboard rotation — 24-day cycle",
   "6 Early (07:00–15:30)",
   "2 Off",
   "6 Night (23:00–07:30)",

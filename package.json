@@ -8,8 +8,9 @@
     "build": "tsc -p tsconfig.app.json && vite build",
     "test": "vitest run",
     "test:watch": "vitest",
-    "deploy": "pnpm run build && wrangler deploy",
-    "preview:cloudflare": "pnpm run build && wrangler dev"
+    "deploy": "pnpm run build && wrangler pages deploy dist --project-name personal-duty-dashboard --branch main",
+    "deploy:legacy": "pnpm run build && wrangler deploy --config wrangler.legacy.jsonc",
+    "preview:cloudflare": "pnpm run build && wrangler pages dev dist"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -27,6 +28,6 @@
     "typescript": "^5.9.3",
     "vite": "^7.3.0",
     "vitest": "^4.0.16",
-    "wrangler": "4.92.0"
+    "wrangler": "4.116.0"
   }
 }

@@ -2,41 +2,143 @@ import { useEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   CircleDollarSign,
-  HardDrive,
+  Cloud,
+  CloudOff,
+  LoaderCircle,
+  LogOut,
   Moon,
   PanelLeft,
   Search,
   Sun
 } from "lucide-react";
+import { CloudAccess, CloudLoading } from "./components/CloudAccess";
 import { DutyDashboard } from "./components/DutyDashboard";
+import {
+  CloudAuthRequiredError,
+  authenticateCloud,
+  getCloudSession,
+  loadCloudState,
+  logoutCloud,
+  saveCloudState,
+  type CloudAuthRequest,
+  type CloudUser
+} from "./lib/cloudStorage";
+import {
+  createDefaultDashboardState,
+  normalizeDashboardState,
+  type DashboardState,
+  type Theme
+} from "./lib/dashboardState";
+import { DEFAULT_SALARY_SETTINGS, type DutyShift } from "./lib/duty";
+import { LEGACY_DASHBOARD_URL } from "./lib/legacyHandoff";
 
-type Theme = "light" | "dark";
+type BootPhase = "checking" | "locked" | "loading" | "ready";
+type SaveStatus = "saved" | "saving" | "failed";
 
-const THEME_STORAGE_KEY = "shiftbook.theme.v1";
-
-function getInitialTheme(): Theme {
-  const saved = localStorage.getItem(THEME_STORAGE_KEY);
-  if (saved === "light" || saved === "dark") {
-    return saved;
-  }
-
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+interface AppProps {
+  legacyState: DashboardState | null;
+  initialTheme: Theme;
 }
 
-export default function App() {
-  const [theme, setTheme] = useState<Theme>(getInitialTheme);
+export default function App({ legacyState, initialTheme }: AppProps) {
+  const [theme, setTheme] = useState<Theme>(legacyState?.theme ?? initialTheme);
+  const [shifts, setShifts] = useState<DutyShift[]>([]);
+  const [salary, setSalary] = useState({ ...DEFAULT_SALARY_SETTINGS });
+  const [bootPhase, setBootPhase] = useState<BootPhase>("checking");
+  const [accessBusy, setAccessBusy] = useState(false);
+  const [accessError, setAccessError] = useState("");
+  const [currentUser, setCurrentUser] = useState<CloudUser | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [navigationCollapsed, setNavigationCollapsed] = useState(
     () => window.innerWidth <= 900
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [payPanelRequest, setPayPanelRequest] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
+  const bootStarted = useRef(false);
+  const legacyStateRef = useRef(legacyState);
+  const saveQueue = useRef(Promise.resolve());
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme]);
+
+  async function hydrateCloudState() {
+    setBootPhase("loading");
+    const remoteValue = await loadCloudState();
+    const remoteState = normalizeDashboardState(remoteValue, theme);
+    const nextState =
+      legacyStateRef.current ?? remoteState ?? createDefaultDashboardState(theme);
+
+    if (legacyStateRef.current || !remoteState) {
+      await saveCloudState(nextState);
+    }
+
+    if (legacyStateRef.current) {
+      legacyStateRef.current = null;
+      window.location.replace(`${LEGACY_DASHBOARD_URL}?clear=1`);
+      return;
+    }
+
+    setTheme(nextState.theme);
+    setShifts(nextState.shifts);
+    setSalary(nextState.salary);
+    setSaveStatus("saved");
+    setBootPhase("ready");
+  }
+
+  useEffect(() => {
+    if (bootStarted.current) {
+      return;
+    }
+    bootStarted.current = true;
+
+    void (async () => {
+      try {
+        const sessionUser = await getCloudSession();
+        if (!sessionUser) {
+          setBootPhase("locked");
+          return;
+        }
+        setCurrentUser(sessionUser);
+        await hydrateCloudState();
+      } catch (error) {
+        setAccessError(error instanceof Error ? error.message : "Cloud connection failed");
+        setBootPhase("locked");
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (bootPhase !== "ready") {
+      return;
+    }
+
+    setSaveStatus("saving");
+    const snapshot: DashboardState = {
+      version: 1,
+      shifts,
+      salary,
+      theme
+    };
+    const timer = window.setTimeout(() => {
+      saveQueue.current = saveQueue.current
+        .then(() => saveCloudState(snapshot))
+        .then(() => setSaveStatus("saved"))
+        .catch((error) => {
+          if (error instanceof CloudAuthRequiredError) {
+            setBootPhase("locked");
+            setCurrentUser(null);
+            setAccessError("Your cloud session expired. Sign in again.");
+          } else {
+            setSaveStatus("failed");
+          }
+        });
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [bootPhase, salary, shifts, theme]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -56,18 +158,82 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
-  function openPaySummary() {
-    setPayPanelRequest((request) => request + 1);
+  async function handleAuthentication(request: CloudAuthRequest) {
+    setAccessBusy(true);
+    setAccessError("");
+    try {
+      const user = await authenticateCloud(request);
+      setCurrentUser(user);
+      await hydrateCloudState();
+    } catch (error) {
+      setAccessError(
+        error instanceof Error && error.message !== "Cloud request failed"
+          ? error.message
+          : "Cloud account could not be reached."
+      );
+      setCurrentUser(null);
+      setBootPhase("locked");
+    } finally {
+      setAccessBusy(false);
+    }
   }
+
+  async function handleLogout() {
+    setAccessBusy(true);
+    try {
+      await logoutCloud();
+    } catch {
+      // The local account view should close even if the expired session is already gone.
+    } finally {
+      setCurrentUser(null);
+      setShifts([]);
+      setSalary({ ...DEFAULT_SALARY_SETTINGS });
+      setAccessError("");
+      setBootPhase("locked");
+      setAccessBusy(false);
+    }
+  }
+
+  if (bootPhase === "checking" || bootPhase === "loading") {
+    return <CloudLoading />;
+  }
+
+  if (bootPhase === "locked") {
+    return (
+      <CloudAccess
+        busy={accessBusy}
+        error={accessError}
+        onAuthenticate={handleAuthentication}
+        onModeChange={() => setAccessError("")}
+      />
+    );
+  }
+
+  const accountName = currentUser?.displayName ?? currentUser?.username ?? "Account";
+  const accountInitials = accountName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "PD";
+
+  const syncLabel =
+    saveStatus === "saving"
+      ? "Saving to Cloudflare"
+      : saveStatus === "failed"
+        ? "Cloud sync failed"
+        : "Saved to Cloudflare";
+
+  const SyncIcon =
+    saveStatus === "saving" ? LoaderCircle : saveStatus === "failed" ? CloudOff : Cloud;
 
   return (
     <div className={`app-shell${navigationCollapsed ? " is-sidebar-collapsed" : ""}`}>
       <aside className="app-sidebar">
         <div className="sidebar-brand">
-          <span className="brand-mark">S</span>
-          <span className="sidebar-label">
-            <strong>ShiftOps</strong>
-            <small>Personal dashboard</small>
+          <span className="brand-mark">P</span>
+          <span className="sidebar-label brand-copy">
+            <strong>PERSONAL DASHBOARD</strong>
           </span>
         </div>
 
@@ -79,21 +245,34 @@ export default function App() {
           </button>
 
           <span className="sidebar-section sidebar-label">Payroll</span>
-          <button className="sidebar-link" type="button" onClick={openPaySummary}>
+          <button
+            className="sidebar-link"
+            type="button"
+            onClick={() => setPayPanelRequest((request) => request + 1)}
+          >
             <CircleDollarSign size={17} />
             <span className="sidebar-label">Pay summary</span>
           </button>
         </nav>
 
         <div className="sidebar-account">
-          <span className="account-avatar">WM</span>
+          <span className="account-avatar">{accountInitials}</span>
           <span className="sidebar-label account-copy">
-            <strong>Wan Mohd</strong>
+            <strong>{accountName}</strong>
             <small>
-              <HardDrive size={11} />
-              Saved locally
+              <Cloud size={11} />
+              @{currentUser?.username}
             </small>
           </span>
+          <button
+            className="sidebar-label account-signout"
+            type="button"
+            onClick={handleLogout}
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <LogOut size={14} />
+          </button>
         </div>
       </aside>
 
@@ -122,9 +301,12 @@ export default function App() {
           </label>
 
           <div className="topbar-actions">
-            <span className="save-status">
-              <span />
-              Saved locally
+            <span className={`save-status is-${saveStatus}`}>
+              <SyncIcon
+                className={saveStatus === "saving" ? "is-spinning" : undefined}
+                size={12}
+              />
+              {syncLabel}
             </span>
             <button
               className="icon-button theme-toggle"
@@ -135,8 +317,8 @@ export default function App() {
             >
               {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
             </button>
-            <span className="topbar-avatar" aria-label="Wan Mohd">
-              WM
+            <span className="topbar-avatar" aria-label={accountName}>
+              {accountInitials}
             </span>
           </div>
         </header>
@@ -146,6 +328,10 @@ export default function App() {
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             payPanelRequest={payPanelRequest}
+            shifts={shifts}
+            setShifts={setShifts}
+            salary={salary}
+            setSalary={setSalary}
           />
         </div>
       </main>

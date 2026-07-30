@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction
+} from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -28,12 +35,6 @@ import {
   type SalarySettings,
   type ShiftType
 } from "../lib/duty";
-import {
-  loadDutyShifts,
-  loadSalarySettings,
-  persistDutyShifts,
-  persistSalarySettings
-} from "../lib/dutyStorage";
 import { ShiftModal } from "./ShiftModal";
 import { ShiftPatternModal } from "./ShiftPatternModal";
 
@@ -43,6 +44,10 @@ interface DutyDashboardProps {
   searchQuery: string;
   onSearchChange: (value: string) => void;
   payPanelRequest: number;
+  shifts: DutyShift[];
+  setShifts: Dispatch<SetStateAction<DutyShift[]>>;
+  salary: SalarySettings;
+  setSalary: Dispatch<SetStateAction<SalarySettings>>;
 }
 
 function monthLabel(month: Date) {
@@ -74,7 +79,11 @@ function sortShifts(shifts: DutyShift[]) {
 export function DutyDashboard({
   searchQuery,
   onSearchChange,
-  payPanelRequest
+  payPanelRequest,
+  shifts,
+  setShifts,
+  salary,
+  setSalary
 }: DutyDashboardProps) {
   const now = useMemo(() => new Date(), []);
   const [currentMonth, setCurrentMonth] = useState(
@@ -84,8 +93,6 @@ export function DutyDashboard({
       return new Date(visibleDate.getFullYear(), visibleDate.getMonth(), 1);
     }
   );
-  const [shifts, setShifts] = useState<DutyShift[]>(loadDutyShifts);
-  const [salary, setSalary] = useState<SalarySettings>(loadSalarySettings);
   const [visibleTypes, setVisibleTypes] = useState<Set<ShiftType>>(
     () => new Set(SHIFT_TYPES.map((type) => type.id))
   );
@@ -96,14 +103,6 @@ export function DutyDashboard({
   const [patternModalOpen, setPatternModalOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const lastPayPanelRequest = useRef(0);
-
-  useEffect(() => {
-    persistDutyShifts(shifts);
-  }, [shifts]);
-
-  useEffect(() => {
-    persistSalarySettings(salary);
-  }, [salary]);
 
   useEffect(() => {
     if (payPanelRequest > lastPayPanelRequest.current) {

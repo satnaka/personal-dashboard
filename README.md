@@ -1,4 +1,4 @@
-# ShiftOps personal dashboard
+# PERSONAL DASHBOARD
 
 A private calendar-first dashboard for tracking duty shifts, extension hours
 (EXT), rest-day overtime (RDOT), qualifying nights, and estimated monthly pay.
@@ -57,21 +57,29 @@ pnpm test
 pnpm build
 ```
 
-## Data and privacy
+## Cloud data and access
 
-Duty entries, salary settings, and the selected theme are stored in browser
-local storage. No operational workbook or legacy workspace data is bundled with
-the app, and no personal data is sent to a server. Clearing site data removes
-the saved dashboard data.
+Duty entries, salary settings, and the selected theme are stored in a dedicated
+Cloudflare D1 database. Each person creates a username and password, receives a
+private data space, and can use the same account on multiple devices. Passwords
+are derived with PBKDF2 and a unique salt. Pages Functions store only hashed
+session tokens and issue secure, HTTP-only cookies. The browser does not keep a
+persistent copy of dashboard data.
 
-## Cloudflare Workers deployment
+The previous Workers URL performs a one-time browser-data handoff to the Pages
+site, clears the old dashboard storage after a successful import, and then acts
+as a redirect.
 
-The project is configured as a static Vite SPA on Cloudflare Workers. After
-authenticating Wrangler:
+## Cloudflare Pages deployment
+
+The production site is `https://personal-duty-dashboard.pages.dev/`. It uses
+Cloudflare Pages, Pages Functions, and the `personal-duty-dashboard-db` D1
+database.
 
 ```bash
+pnpm build
 pnpm deploy
 ```
 
-`wrangler.jsonc` serves `dist/` as static assets and falls back to `index.html`
-for client-side navigation.
+`wrangler.jsonc` contains the Pages output and D1 binding. Database schema
+changes live in `migrations/` and are applied with Wrangler before deployment.
