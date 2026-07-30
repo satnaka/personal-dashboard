@@ -21,18 +21,24 @@
   --accent-contrast: #ffffff;
   --backdrop: rgb(10 10 10 / 44%);
   --shadow: 0 18px 44px rgb(0 0 0 / 12%);
-  --early-bg: #fff1d7;
-  --early-text: #805d26;
-  --night-bg: #eee9ff;
-  --night-text: #5b4d8c;
-  --late-bg: #e7f0ff;
-  --late-text: #315b8e;
-  --ext-bg: #e6f5ed;
-  --ext-text: #397257;
-  --rdot-bg: #fde8ef;
-  --rdot-text: #8c4561;
-  --off-bg: #f0f0f2;
-  --off-text: #64646b;
+  --early-bg: #fcd34d;
+  --early-text: #3f2a00;
+  --early-accent: #f59e0b;
+  --night-bg: #7c3aed;
+  --night-text: #ffffff;
+  --night-accent: #8b5cf6;
+  --late-bg: #38bdf8;
+  --late-text: #082f49;
+  --late-accent: #0ea5e9;
+  --ext-bg: #34d399;
+  --ext-text: #052e25;
+  --ext-accent: #10b981;
+  --rdot-bg: #f472b6;
+  --rdot-text: #4a0726;
+  --rdot-accent: #ec4899;
+  --off-bg: #cbd5e1;
+  --off-text: #1e293b;
+  --off-accent: #64748b;
 }
 
 :root[data-theme="dark"] {
@@ -52,18 +58,24 @@
   --accent-contrast: #111113;
   --backdrop: rgb(0 0 0 / 68%);
   --shadow: 0 22px 56px rgb(0 0 0 / 48%);
-  --early-bg: #332817;
-  --early-text: #e6c180;
-  --night-bg: #26203b;
-  --night-text: #c8baf2;
-  --late-bg: #162539;
-  --late-text: #9dc5f3;
-  --ext-bg: #172b22;
-  --ext-text: #9dd0b6;
-  --rdot-bg: #351e27;
-  --rdot-text: #e7a8bd;
-  --off-bg: #1b1b1e;
-  --off-text: #92929a;
+  --early-bg: #b45309;
+  --early-text: #fff7ed;
+  --early-accent: #fbbf24;
+  --night-bg: #5b21b6;
+  --night-text: #f5f3ff;
+  --night-accent: #a78bfa;
+  --late-bg: #0369a1;
+  --late-text: #f0f9ff;
+  --late-accent: #38bdf8;
+  --ext-bg: #047857;
+  --ext-text: #ecfdf5;
+  --ext-accent: #34d399;
+  --rdot-bg: #be185d;
+  --rdot-text: #fff1f2;
+  --rdot-accent: #fb7185;
+  --off-bg: #475569;
+  --off-text: #f8fafc;
+  --off-accent: #94a3b8;
 }
 
 * {
@@ -712,33 +724,34 @@ a:focus-visible {
 }
 
 .calendar-filter small {
-  color: var(--faint);
+  color: currentColor;
   font-size: 8px;
   font-weight: 600;
+  opacity: 0.82;
 }
 
 .filter-early {
-  color: var(--early-text);
+  color: var(--early-accent);
 }
 
 .filter-night {
-  color: var(--night-text);
+  color: var(--night-accent);
 }
 
 .filter-late {
-  color: var(--late-text);
+  color: var(--late-accent);
 }
 
 .filter-ext {
-  color: var(--ext-text);
+  color: var(--ext-accent);
 }
 
 .filter-rdot {
-  color: var(--rdot-text);
+  color: var(--rdot-accent);
 }
 
 .filter-off {
-  color: var(--off-text);
+  color: var(--off-accent);
 }
 
 .rail-pay-card {
@@ -1001,6 +1014,7 @@ a:focus-visible {
   padding: 0 7px;
   border: 0;
   border-radius: 4px;
+  box-shadow: inset 3px 0 0 var(--event-accent, currentColor);
   font-size: 8px;
   text-align: left;
   cursor: pointer;
@@ -1025,31 +1039,37 @@ a:focus-visible {
 
 .event-day,
 .event-early {
+  --event-accent: var(--early-accent);
   color: var(--early-text);
   background: var(--early-bg);
 }
 
 .event-night {
+  --event-accent: var(--night-accent);
   color: var(--night-text);
   background: var(--night-bg);
 }
 
 .event-late {
+  --event-accent: var(--late-accent);
   color: var(--late-text);
   background: var(--late-bg);
 }
 
 .event-ext {
+  --event-accent: var(--ext-accent);
   color: var(--ext-text);
   background: var(--ext-bg);
 }
 
 .event-rdot {
+  --event-accent: var(--rdot-accent);
   color: var(--rdot-text);
   background: var(--rdot-bg);
 }
 
 .event-off {
+  --event-accent: var(--off-accent);
   color: var(--off-text);
   background: var(--off-bg);
 }
