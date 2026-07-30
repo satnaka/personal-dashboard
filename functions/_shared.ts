@@ -26,7 +26,7 @@ export interface AuthenticatedUser {
 
 const COOKIE_NAME = "personal_dashboard_session";
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
-const PASSWORD_ITERATIONS = 210_000;
+const PASSWORD_ITERATIONS = 100_000;
 const encoder = new TextEncoder();
 
 export const privateHeaders = {
