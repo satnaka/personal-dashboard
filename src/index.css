@@ -710,38 +710,6 @@ a:focus-visible {
   margin-left: auto;
 }
 
-.save-status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: 3px;
-  color: var(--muted);
-  font-size: 9px;
-  white-space: nowrap;
-}
-
-.save-status > svg {
-  flex: 0 0 auto;
-}
-
-.save-status.is-saved {
-  color: #3f9165;
-}
-
-.save-status.is-failed {
-  color: #c04c58;
-}
-
-.is-spinning {
-  animation: utility-spin 0.9s linear infinite;
-}
-
-@keyframes utility-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .theme-toggle {
   border-color: transparent;
 }
@@ -2372,9 +2340,6 @@ a:focus-visible {
     display: none;
   }
 
-  .save-status {
-    display: none;
-  }
 }
 
 @media (max-width: 560px) {

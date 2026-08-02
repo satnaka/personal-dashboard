@@ -3,8 +3,6 @@ import {
   CalendarDays,
   CircleDollarSign,
   Cloud,
-  CloudOff,
-  LoaderCircle,
   LogOut,
   Moon,
   PanelLeft,
@@ -33,7 +31,6 @@ import { DEFAULT_SALARY_SETTINGS, type DutyShift } from "./lib/duty";
 import { LEGACY_DASHBOARD_URL } from "./lib/legacyHandoff";
 
 type BootPhase = "checking" | "locked" | "loading" | "ready";
-type SaveStatus = "saved" | "saving" | "failed";
 
 interface AppProps {
   legacyState: DashboardState | null;
@@ -48,7 +45,6 @@ export default function App({ legacyState, initialTheme }: AppProps) {
   const [accessBusy, setAccessBusy] = useState(false);
   const [accessError, setAccessError] = useState("");
   const [currentUser, setCurrentUser] = useState<CloudUser | null>(null);
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [navigationCollapsed, setNavigationCollapsed] = useState(
     () => window.innerWidth <= 900
   );
@@ -84,7 +80,6 @@ export default function App({ legacyState, initialTheme }: AppProps) {
     setTheme(nextState.theme);
     setShifts(nextState.shifts);
     setSalary(nextState.salary);
-    setSaveStatus("saved");
     setBootPhase("ready");
   }
 
@@ -115,7 +110,6 @@ export default function App({ legacyState, initialTheme }: AppProps) {
       return;
     }
 
-    setSaveStatus("saving");
     const snapshot: DashboardState = {
       version: 1,
       shifts,
@@ -124,15 +118,14 @@ export default function App({ legacyState, initialTheme }: AppProps) {
     };
     const timer = window.setTimeout(() => {
       saveQueue.current = saveQueue.current
-        .then(() => saveCloudState(snapshot))
-        .then(() => setSaveStatus("saved"))
+        .then(async () => {
+          await saveCloudState(snapshot);
+        })
         .catch((error) => {
           if (error instanceof CloudAuthRequiredError) {
             setBootPhase("locked");
             setCurrentUser(null);
             setAccessError("Your cloud session expired. Sign in again.");
-          } else {
-            setSaveStatus("failed");
           }
         });
     }, 450);
@@ -232,16 +225,6 @@ export default function App({ legacyState, initialTheme }: AppProps) {
     .map((part) => part[0]?.toUpperCase())
     .join("") || "PD";
 
-  const syncLabel =
-    saveStatus === "saving"
-      ? "Saving to Cloudflare"
-      : saveStatus === "failed"
-        ? "Cloud sync failed"
-        : "Saved to Cloudflare";
-
-  const SyncIcon =
-    saveStatus === "saving" ? LoaderCircle : saveStatus === "failed" ? CloudOff : Cloud;
-
   const closeMobileNavigation = () => {
     if (window.matchMedia("(max-width: 900px)").matches) {
       setNavigationCollapsed(true);
@@ -334,13 +317,6 @@ export default function App({ legacyState, initialTheme }: AppProps) {
           </label>
 
           <div className="topbar-actions">
-            <span className={`save-status is-${saveStatus}`}>
-              <SyncIcon
-                className={saveStatus === "saving" ? "is-spinning" : undefined}
-                size={12}
-              />
-              {syncLabel}
-            </span>
             <button
               className="icon-button theme-toggle"
               type="button"
