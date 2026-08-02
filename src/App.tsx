@@ -326,9 +326,6 @@ export default function App({ legacyState, initialTheme }: AppProps) {
             >
               {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
             </button>
-            <span className="topbar-avatar" aria-label={accountName}>
-              {accountInitials}
-            </span>
           </div>
         </header>
 

@@ -538,8 +538,7 @@ a:focus-visible {
   background: var(--panel);
 }
 
-.account-avatar,
-.topbar-avatar {
+.account-avatar {
   display: inline-grid;
   place-items: center;
   border-radius: 50%;
@@ -712,12 +711,6 @@ a:focus-visible {
 
 .theme-toggle {
   border-color: transparent;
-}
-
-.topbar-avatar {
-  width: 30px;
-  height: 30px;
-  margin-left: 2px;
 }
 
 .app-content {
@@ -2352,10 +2345,6 @@ a:focus-visible {
   .global-search {
     width: auto;
     flex: 1;
-  }
-
-  .topbar-avatar {
-    display: none;
   }
 
   .icon-button {
