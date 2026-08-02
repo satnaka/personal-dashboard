@@ -102,6 +102,7 @@ export function DutyDashboard({
   const [payPanelOpen, setPayPanelOpen] = useState(false);
   const [patternModalOpen, setPatternModalOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
   const lastPayPanelRequest = useRef(0);
 
   useEffect(() => {
@@ -249,6 +250,13 @@ export function DutyDashboard({
     const pastedStart = parseDateKey(startDate);
     setCurrentMonth(new Date(pastedStart.getFullYear(), pastedStart.getMonth(), 1));
     setPatternModalOpen(false);
+  }
+
+  function focusCalendarSearch() {
+    const target = window.matchMedia("(max-width: 760px)").matches
+      ? mobileSearchInputRef.current
+      : searchInputRef.current;
+    target?.focus();
   }
 
   const currentMonthKey = `${currentMonth.getFullYear()}-${String(
@@ -404,7 +412,7 @@ export function DutyDashboard({
             <button
               className="toolbar-icon-button"
               type="button"
-              onClick={() => searchInputRef.current?.focus()}
+              onClick={focusCalendarSearch}
               aria-label="Search calendar"
             >
               <Search size={16} />
@@ -431,6 +439,23 @@ export function DutyDashboard({
             </button>
           </div>
         </header>
+
+        <label className="calendar-mobile-search">
+          <Search size={15} />
+          <input
+            ref={mobileSearchInputRef}
+            type="search"
+            value={searchQuery}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Search this calendar"
+            aria-label="Search this calendar"
+          />
+          {searchQuery && (
+            <button type="button" onClick={() => onSearchChange("")} aria-label="Clear search">
+              <X size={14} />
+            </button>
+          )}
+        </label>
 
         <div className="calendar-scroll">
           <div className="month-grid" role="grid" aria-label={monthLabel(currentMonth)}>

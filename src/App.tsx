@@ -158,6 +158,21 @@ export default function App({ legacyState, initialTheme }: AppProps) {
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
+  useEffect(() => {
+    if (navigationCollapsed) {
+      return;
+    }
+
+    const closeNavigation = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && window.matchMedia("(max-width: 900px)").matches) {
+        setNavigationCollapsed(true);
+      }
+    };
+
+    window.addEventListener("keydown", closeNavigation);
+    return () => window.removeEventListener("keydown", closeNavigation);
+  }, [navigationCollapsed]);
+
   async function handleAuthentication(request: CloudAuthRequest) {
     setAccessBusy(true);
     setAccessError("");
@@ -227,9 +242,15 @@ export default function App({ legacyState, initialTheme }: AppProps) {
   const SyncIcon =
     saveStatus === "saving" ? LoaderCircle : saveStatus === "failed" ? CloudOff : Cloud;
 
+  const closeMobileNavigation = () => {
+    if (window.matchMedia("(max-width: 900px)").matches) {
+      setNavigationCollapsed(true);
+    }
+  };
+
   return (
     <div className={`app-shell${navigationCollapsed ? " is-sidebar-collapsed" : ""}`}>
-      <aside className="app-sidebar">
+      <aside className="app-sidebar" id="app-navigation">
         <div className="sidebar-brand">
           <span className="brand-mark">P</span>
           <span className="sidebar-label brand-copy">
@@ -239,7 +260,7 @@ export default function App({ legacyState, initialTheme }: AppProps) {
 
         <nav className="sidebar-nav" aria-label="Main navigation">
           <span className="sidebar-section sidebar-label">Workspace</span>
-          <button className="sidebar-link is-active" type="button">
+          <button className="sidebar-link is-active" type="button" onClick={closeMobileNavigation}>
             <CalendarDays size={17} />
             <span className="sidebar-label">Calendar</span>
           </button>
@@ -248,7 +269,10 @@ export default function App({ legacyState, initialTheme }: AppProps) {
           <button
             className="sidebar-link"
             type="button"
-            onClick={() => setPayPanelRequest((request) => request + 1)}
+            onClick={() => {
+              setPayPanelRequest((request) => request + 1);
+              closeMobileNavigation();
+            }}
           >
             <CircleDollarSign size={17} />
             <span className="sidebar-label">Pay summary</span>
@@ -276,6 +300,14 @@ export default function App({ legacyState, initialTheme }: AppProps) {
         </div>
       </aside>
 
+      <button
+        className="sidebar-scrim"
+        type="button"
+        onClick={() => setNavigationCollapsed(true)}
+        aria-label="Close navigation"
+        tabIndex={navigationCollapsed ? -1 : 0}
+      />
+
       <main className="app-stage">
         <header className="app-topbar">
           <button
@@ -283,6 +315,8 @@ export default function App({ legacyState, initialTheme }: AppProps) {
             type="button"
             onClick={() => setNavigationCollapsed((collapsed) => !collapsed)}
             aria-label={navigationCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-controls="app-navigation"
+            aria-expanded={!navigationCollapsed}
           >
             <PanelLeft size={18} />
           </button>

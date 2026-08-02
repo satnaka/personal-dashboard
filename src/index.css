@@ -390,6 +390,7 @@ a:focus-visible {
   grid-template-columns: 246px minmax(0, 1fr);
   width: 100%;
   height: 100vh;
+  height: 100dvh;
   background: var(--page);
   transition: grid-template-columns 180ms ease;
 }
@@ -407,6 +408,10 @@ a:focus-visible {
   overflow: hidden;
   border-right: 1px solid var(--line);
   background: var(--sidebar);
+}
+
+.sidebar-scrim {
+  display: none;
 }
 
 .sidebar-brand {
@@ -629,6 +634,7 @@ a:focus-visible {
   display: grid;
   min-width: 0;
   height: 100vh;
+  height: 100dvh;
   grid-template-rows: 56px minmax(0, 1fr);
 }
 
@@ -1131,6 +1137,10 @@ a:focus-visible {
   min-width: 0;
   align-items: center;
   gap: 7px;
+}
+
+.calendar-mobile-search {
+  display: none;
 }
 
 .toolbar-text-button,
@@ -2093,6 +2103,13 @@ a:focus-visible {
   }
 }
 
+@keyframes mobile-sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
 @media (max-width: 1100px) {
   .calendar-app {
     grid-template-columns: 244px minmax(0, 1fr);
@@ -2117,12 +2134,29 @@ a:focus-visible {
     z-index: 80;
     inset: 0 auto 0 0;
     width: 246px;
+    height: 100dvh;
     box-shadow: 14px 0 38px rgb(0 0 0 / 14%);
     transition: transform 180ms ease;
   }
 
   .is-sidebar-collapsed .app-sidebar {
     transform: translateX(-100%);
+  }
+
+  .sidebar-scrim {
+    position: fixed;
+    z-index: 70;
+    inset: 0;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: rgb(0 0 0 / 42%);
+    backdrop-filter: blur(1px);
+    cursor: default;
+  }
+
+  .is-sidebar-collapsed .sidebar-scrim {
+    display: none;
   }
 
   .is-sidebar-collapsed .sidebar-label {
@@ -2200,11 +2234,13 @@ a:focus-visible {
   }
 
   .app-content {
-    padding: 9px;
+    padding: 0;
   }
 
   .calendar-app {
     display: block;
+    border-width: 0;
+    border-radius: 0;
   }
 
   .calendar-rail {
@@ -2214,14 +2250,139 @@ a:focus-visible {
   .calendar-main {
     width: 100%;
     height: 100%;
+    grid-template-rows: auto 42px minmax(0, 1fr);
   }
 
   .calendar-toolbar {
-    padding-left: 13px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding: 10px;
+  }
+
+  .calendar-toolbar h2 {
+    font-size: 14px;
+  }
+
+  .calendar-toolbar-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .toolbar-text-button,
+  .toolbar-pay-button,
+  .toolbar-pattern-button,
+  .toolbar-add-button,
+  .toolbar-icon-button,
+  .toolbar-group,
+  .toolbar-group button {
+    width: 100%;
+    height: 42px;
+  }
+
+  .toolbar-group {
+    grid-column: span 2;
+  }
+
+  .toolbar-pay-button,
+  .toolbar-pattern-button,
+  .toolbar-add-button {
+    padding: 0;
+    font-size: 0;
+  }
+
+  .toolbar-icon-button {
+    display: inline-grid;
+  }
+
+  .calendar-mobile-search {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    padding: 0 11px;
+    border-bottom: 1px solid var(--line);
+    color: var(--faint);
+    background: var(--panel-soft);
+  }
+
+  .calendar-mobile-search input {
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    color: var(--text);
+    background: transparent;
+    font-size: 11px;
+  }
+
+  .calendar-mobile-search input::placeholder {
+    color: var(--faint);
+  }
+
+  .calendar-mobile-search button {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    color: var(--muted);
+    background: transparent;
   }
 
   .month-grid {
-    min-width: 700px;
+    min-width: 0;
+    min-height: 440px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-rows: 28px repeat(6, minmax(68px, 1fr));
+  }
+
+  .month-weekday {
+    justify-content: center;
+    padding: 0 2px;
+    font-size: 7px;
+  }
+
+  .month-day {
+    padding: 4px 3px;
+  }
+
+  .day-number {
+    width: 20px;
+    height: 20px;
+    margin-bottom: 4px;
+    font-size: 9px;
+  }
+
+  .day-events {
+    gap: 3px;
+  }
+
+  .duty-event {
+    height: 22px;
+    justify-content: center;
+    padding: 0 4px;
+    font-size: 8px;
+  }
+
+  .duty-event span,
+  .duty-event svg {
+    display: none;
+  }
+
+  .duty-event b {
+    text-overflow: clip;
+  }
+
+  .duty-event:nth-child(n + 3),
+  .more-events {
+    display: none;
   }
 
   .save-status {
@@ -2233,6 +2394,7 @@ a:focus-visible {
   .app-topbar {
     gap: 7px;
     padding-inline: 9px;
+    min-height: 56px;
   }
 
   .global-search {
@@ -2245,23 +2407,59 @@ a:focus-visible {
     display: none;
   }
 
-  .calendar-toolbar h2 {
-    font-size: 11px;
+  .icon-button {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
   }
 
-  .toolbar-text-button,
-  .toolbar-icon-button {
-    display: none;
+  .global-search input {
+    font-size: 12px;
   }
 
-  .calendar-toolbar-actions {
-    gap: 5px;
-  }
-
-  .toolbar-add-button {
-    width: 30px;
+  .pay-sheet-backdrop,
+  .duty-modal-backdrop {
+    align-items: flex-end;
     padding: 0;
-    font-size: 0;
+  }
+
+  .pay-sheet,
+  .duty-modal,
+  .pattern-modal {
+    width: 100%;
+    max-height: calc(100dvh - 12px);
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 12px 12px 0 0;
+    animation: mobile-sheet-in 180ms ease both;
+  }
+
+  .pay-sheet {
+    height: min(92dvh, 760px);
+    padding: 16px;
+  }
+
+  .pay-sheet-header,
+  .duty-modal-header,
+  .pattern-modal-header {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    background: var(--panel);
+  }
+
+  .duty-modal-actions,
+  .pattern-modal-actions {
+    position: sticky;
+    z-index: 2;
+    bottom: -19px;
+  }
+
+  .secondary-button,
+  .primary-button,
+  .delete-button {
+    min-height: 42px;
   }
 
   .type-picker > div {
@@ -2315,6 +2513,16 @@ a:focus-visible {
   .delete-button {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+}
+
+@media (max-width: 340px) {
+  .calendar-toolbar-actions {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .toolbar-icon-button {
+    display: none;
   }
 }
 
