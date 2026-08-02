@@ -702,19 +702,6 @@ a:focus-visible {
   color: var(--faint);
 }
 
-.global-search kbd {
-  display: inline-grid;
-  min-width: 23px;
-  height: 21px;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  color: var(--muted);
-  background: var(--panel-soft);
-  font-family: inherit;
-  font-size: 9px;
-}
-
 .topbar-actions {
   display: flex;
   min-width: 0;
@@ -2402,7 +2389,6 @@ a:focus-visible {
     flex: 1;
   }
 
-  .global-search kbd,
   .topbar-avatar {
     display: none;
   }

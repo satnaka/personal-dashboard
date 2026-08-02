@@ -331,7 +331,6 @@ export default function App({ legacyState, initialTheme }: AppProps) {
               placeholder="Search duties..."
               aria-label="Search duties"
             />
-            <kbd>K</kbd>
           </label>
 
           <div className="topbar-actions">
