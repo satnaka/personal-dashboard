@@ -571,9 +571,6 @@ a:focus-visible {
 }
 
 .account-copy small {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   color: var(--muted);
   font-size: 9px;
   white-space: nowrap;

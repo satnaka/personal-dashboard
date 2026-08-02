@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   CircleDollarSign,
-  Cloud,
   LogOut,
   Moon,
   PanelLeft,
@@ -266,10 +265,7 @@ export default function App({ legacyState, initialTheme }: AppProps) {
           <span className="account-avatar">{accountInitials}</span>
           <span className="sidebar-label account-copy">
             <strong>{accountName}</strong>
-            <small>
-              <Cloud size={11} />
-              @{currentUser?.username}
-            </small>
+            <small>@{currentUser?.username}</small>
           </span>
           <button
             className="sidebar-label account-signout"
