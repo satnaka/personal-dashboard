@@ -36,6 +36,15 @@
   --rdot-bg: #f472b6;
   --rdot-text: #4a0726;
   --rdot-accent: #ec4899;
+  --toil-bg: #0d9488;
+  --toil-text: #ffffff;
+  --toil-accent: #0d9488;
+  --sl-bg: #f43f5e;
+  --sl-text: #ffffff;
+  --sl-accent: #f43f5e;
+  --al-bg: #2563eb;
+  --al-text: #ffffff;
+  --al-accent: #2563eb;
   --off-bg: #cbd5e1;
   --off-text: #1e293b;
   --off-accent: #64748b;
@@ -73,6 +82,15 @@
   --rdot-bg: #be185d;
   --rdot-text: #fff1f2;
   --rdot-accent: #fb7185;
+  --toil-bg: #0f766e;
+  --toil-text: #f0fdfa;
+  --toil-accent: #2dd4bf;
+  --sl-bg: #be123c;
+  --sl-text: #fff1f2;
+  --sl-accent: #fb7185;
+  --al-bg: #1d4ed8;
+  --al-text: #eff6ff;
+  --al-accent: #60a5fa;
   --off-bg: #475569;
   --off-text: #f8fafc;
   --off-accent: #94a3b8;
@@ -1006,6 +1024,18 @@ a:focus-visible {
   color: var(--rdot-accent);
 }
 
+.filter-toil {
+  color: var(--toil-accent);
+}
+
+.filter-sl {
+  color: var(--sl-accent);
+}
+
+.filter-al {
+  color: var(--al-accent);
+}
+
 .filter-off {
   color: var(--off-accent);
 }
@@ -1320,6 +1350,21 @@ a:focus-visible {
 .event-rdot {
   color: var(--rdot-text);
   background: var(--rdot-bg);
+}
+
+.event-toil {
+  color: var(--toil-text);
+  background: var(--toil-bg);
+}
+
+.event-sl {
+  color: var(--sl-text);
+  background: var(--sl-bg);
+}
+
+.event-al {
+  color: var(--al-text);
+  background: var(--al-bg);
 }
 
 .event-off {
@@ -1939,6 +1984,21 @@ a:focus-visible {
 .type-rdot.is-selected {
   color: var(--rdot-text);
   background: var(--rdot-bg);
+}
+
+.type-toil.is-selected {
+  color: var(--toil-text);
+  background: var(--toil-bg);
+}
+
+.type-sl.is-selected {
+  color: var(--sl-text);
+  background: var(--sl-bg);
+}
+
+.type-al.is-selected {
+  color: var(--al-text);
+  background: var(--al-bg);
 }
 
 .type-off.is-selected {

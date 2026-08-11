@@ -5,7 +5,8 @@ export const DEFAULT_PATTERN_END = "2026-12-31";
 export const SHIFT_PATTERN_TEXT = "6 Early · 2 Off · 6 Night · 2 Off · 6 Late · 2 Off";
 
 export type RosterShiftType = "early" | "night" | "late" | "off";
-export type ShiftType = RosterShiftType | "ext" | "rdot";
+export type LeaveShiftType = "toil" | "sl" | "al";
+export type ShiftType = RosterShiftType | "ext" | "rdot" | LeaveShiftType;
 
 export interface DutyShift {
   id: string;
@@ -64,6 +65,24 @@ export const SHIFT_TYPES: ShiftTypeDefinition[] = [
     description: "Overtime worked on a rest day"
   },
   {
+    id: "toil",
+    label: "Time off in lieu",
+    shortLabel: "TOIL",
+    description: "Salary-neutral time off in lieu"
+  },
+  {
+    id: "sl",
+    label: "Sick leave",
+    shortLabel: "SL",
+    description: "Salary-neutral sick leave"
+  },
+  {
+    id: "al",
+    label: "Annual leave",
+    shortLabel: "AL",
+    description: "Salary-neutral annual leave"
+  },
+  {
     id: "off",
     label: "Off day",
     shortLabel: "OFF",
@@ -106,7 +125,9 @@ export function calculateOvertime(
   const rdotHours = monthlyShifts
     .filter((shift) => shift.type === "rdot")
     .reduce((total, shift) => total + shift.hours, 0);
-  const nightCount = monthlyShifts.filter((shift) => shift.nightEligible).length;
+  const nightCount = monthlyShifts.filter(
+    (shift) => shift.nightEligible && !isLeaveShiftType(shift.type)
+  ).length;
   const dutyCount = monthlyShifts.filter(
     (shift) =>
       shift.type === "early" || shift.type === "night" || shift.type === "late"
@@ -165,6 +186,10 @@ export function getCalendarDays(month: Date) {
 
 export function isRosterShiftType(type: ShiftType): type is RosterShiftType {
   return type === "early" || type === "night" || type === "late" || type === "off";
+}
+
+export function isLeaveShiftType(type: ShiftType): type is LeaveShiftType {
+  return type === "toil" || type === "sl" || type === "al";
 }
 
 export function getRosterTimes(type: RosterShiftType) {

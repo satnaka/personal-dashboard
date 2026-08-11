@@ -4,6 +4,7 @@ import {
   SHIFT_TYPES,
   createShiftId,
   getRosterTimes,
+  isLeaveShiftType,
   isRosterShiftType,
   type DutyShift,
   type ShiftType
@@ -29,7 +30,7 @@ function getDefaultTimes(type: ShiftType) {
     case "rdot":
       return { startTime: "07:00", endTime: "15:00" };
     default:
-      return getRosterTimes("early");
+      return { startTime: "00:00", endTime: "00:00" };
   }
 }
 
@@ -81,6 +82,7 @@ export function ShiftModal({
   }, [onClose, open]);
 
   const overtimeEntry = type === "ext" || type === "rdot";
+  const allDayEntry = type === "off" || isLeaveShiftType(type);
   const selectedDefinition = useMemo(
     () => SHIFT_TYPES.find((definition) => definition.id === type),
     [type]
@@ -110,7 +112,7 @@ export function ShiftModal({
       startTime,
       endTime,
       hours: overtimeEntry && Number.isFinite(parsedHours) ? Math.max(0, parsedHours) : 0,
-      nightEligible: type === "night" ? true : nightEligible,
+      nightEligible: type === "night" || (!allDayEntry && nightEligible),
       notes: notes.trim()
     });
   }
@@ -176,7 +178,7 @@ export function ShiftModal({
                 type="time"
                 value={startTime}
                 onChange={(event) => setStartTime(event.target.value)}
-                disabled={type === "off"}
+                disabled={allDayEntry}
               />
             </label>
             <label className="form-field">
@@ -185,7 +187,7 @@ export function ShiftModal({
                 type="time"
                 value={endTime}
                 onChange={(event) => setEndTime(event.target.value)}
-                disabled={type === "off"}
+                disabled={allDayEntry}
               />
             </label>
           </div>
@@ -207,7 +209,7 @@ export function ShiftModal({
             </label>
           )}
 
-          {type !== "off" && type !== "night" && (
+          {!allDayEntry && type !== "night" && (
             <label className="night-check">
               <input
                 type="checkbox"

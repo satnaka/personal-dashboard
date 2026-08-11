@@ -80,6 +80,30 @@ describe("overtime calculation", () => {
     expect(result.rdotHours).toBe(0);
     expect(result.nightCount).toBe(0);
   });
+
+  it("keeps TOIL, sick leave, and annual leave salary-neutral", () => {
+    const leaveEntries: DutyShift[] = (["toil", "sl", "al"] as const).map(
+      (type, index) => ({
+        id: `leave-${type}`,
+        date: `2026-07-${String(20 + index).padStart(2, "0")}`,
+        type,
+        startTime: "23:00",
+        endTime: "07:30",
+        hours: 12,
+        nightEligible: true,
+        notes: ""
+      })
+    );
+
+    const result = calculateOvertime(leaveEntries, settings, new Date(2026, 6, 1));
+
+    expect(result.dutyCount).toBe(0);
+    expect(result.overtimeHours).toBe(0);
+    expect(result.nightCount).toBe(0);
+    expect(result.overtimeAmount).toBe(0);
+    expect(result.nightDifferential).toBe(0);
+    expect(result.totalPayable).toBe(settings.totalSalary);
+  });
 });
 
 describe("calendar generation", () => {

@@ -27,6 +27,7 @@ import {
   generateShiftPattern,
   getCalendarDays,
   getShiftDefinition,
+  isLeaveShiftType,
   isRosterShiftType,
   parseDateKey,
   SHIFT_TYPES,
@@ -509,9 +510,13 @@ export function DutyDashboard({
                               ? `${formatHours(shift.hours)}h`
                               : shift.type === "off"
                                 ? "Rest"
-                                : shift.startTime}
+                                : isLeaveShiftType(shift.type)
+                                  ? "Leave"
+                                  : shift.startTime}
                           </span>
-                          {shift.nightEligible && shift.type !== "night" && (
+                          {shift.nightEligible &&
+                            shift.type !== "night" &&
+                            !isLeaveShiftType(shift.type) && (
                             <Moon size={10} aria-label="Night differential" />
                           )}
                         </button>

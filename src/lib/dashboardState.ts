@@ -4,6 +4,7 @@ import {
   DEFAULT_SALARY_SETTINGS,
   generateShiftPattern,
   getRosterTimes,
+  isLeaveShiftType,
   isRosterShiftType,
   type DutyShift,
   type SalarySettings,
@@ -25,6 +26,9 @@ const SHIFT_TYPE_IDS = new Set<ShiftType>([
   "late",
   "ext",
   "rdot",
+  "toil",
+  "sl",
+  "al",
   "off"
 ]);
 
@@ -53,6 +57,7 @@ function normalizeShift(value: unknown): DutyShift | null {
 
   const type = normalizedType as ShiftType;
   const source = candidate.source === "pattern" ? "pattern" : "manual";
+  const leaveEntry = isLeaveShiftType(type);
   const rosterTimes =
     source === "pattern" && isRosterShiftType(type) ? getRosterTimes(type) : null;
 
@@ -60,10 +65,17 @@ function normalizeShift(value: unknown): DutyShift | null {
     id: candidate.id.slice(0, 160),
     date: candidate.date.slice(0, 10),
     type,
-    startTime: rosterTimes?.startTime ?? candidate.startTime.slice(0, 5),
-    endTime: rosterTimes?.endTime ?? candidate.endTime.slice(0, 5),
-    hours: Number.isFinite(Number(candidate.hours)) ? Math.max(0, Number(candidate.hours)) : 0,
-    nightEligible: Boolean(candidate.nightEligible),
+    startTime: leaveEntry
+      ? "00:00"
+      : (rosterTimes?.startTime ?? candidate.startTime.slice(0, 5)),
+    endTime: leaveEntry
+      ? "00:00"
+      : (rosterTimes?.endTime ?? candidate.endTime.slice(0, 5)),
+    hours:
+      !leaveEntry && Number.isFinite(Number(candidate.hours))
+        ? Math.max(0, Number(candidate.hours))
+        : 0,
+    nightEligible: !leaveEntry && Boolean(candidate.nightEligible),
     notes: typeof candidate.notes === "string" ? candidate.notes.slice(0, 1000) : "",
     source
   };

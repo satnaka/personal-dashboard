@@ -64,4 +64,35 @@ describe("cloud dashboard state", () => {
       endTime: "16:00"
     });
   });
+
+  it("accepts leave entries and strips pay-affecting fields", () => {
+    const state = normalizeDashboardState(
+      {
+        version: 1,
+        theme: "light",
+        salary: { totalSalary: 12000, basicSalary: 8000 },
+        shifts: [
+          {
+            id: "leave",
+            date: "2026-08-12",
+            type: "toil",
+            startTime: "23:00",
+            endTime: "07:30",
+            hours: 8,
+            nightEligible: true,
+            notes: "Time owed"
+          }
+        ]
+      },
+      "dark"
+    );
+
+    expect(state?.shifts[0]).toMatchObject({
+      type: "toil",
+      startTime: "00:00",
+      endTime: "00:00",
+      hours: 0,
+      nightEligible: false
+    });
+  });
 });
