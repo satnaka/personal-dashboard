@@ -13,6 +13,18 @@ const transfer: Transfer = {
 };
 
 describe("personal finances", () => {
+  it("posts money in only when due, keeps it out of spending, and recalculates after removing salary",()=>{
+    const credit = {kind:"credit",date:"2026-12-15",currency:"SAR",id:"credit",revision:1,title:"Friend",
+      amount:45075,method:"Cash",source:"Debt repaid to me",notes:"",reference:""} as const;
+    const salary:SalaryPayment = {kind:"salary",workMonth:"2026-11",date:"2026-12-10",currency:"SAR",
+      id:"salary:2026-11",revision:1,amount:500000,base:500000,overtime:0,night:0};
+    const ledger = {entries:[credit],visible:true};
+    expect(statements(ledger,"2026-12","2026-12-14")[0]).toMatchObject({moneyIn:0,balance:0,projected:45075});
+    expect(statements({...ledger,funds:[salary]},"2026-12","2026-12-15")[0]).toMatchObject({balance:545075,paid:500000});
+    expect(statements(ledger,"2026-12","2026-12-15")[0]).toMatchObject({moneyIn:45075,balance:45075,paid:0,received:0,spent:0});
+    expect(statements(ledger,"2027-01","2027-01-01").map(a=>a.balance)).toEqual([45075,0,0]);
+    expect(calendarTotals(ledger.entries,"2026-12").size).toBe(0);
+  });
   it("rounds quoted rates once to the nearest cent without converting fees", () => {
     expect(convertTransfer(100, "1.005")).toBe(101);
     expect(convertTransfer(100, "1.00499999")).toBe(100);

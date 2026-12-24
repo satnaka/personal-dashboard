@@ -46,6 +46,23 @@ function request(id: number, change?: object, month = "2026-03", owner = id === 
 }
 
 describe("authenticated expense records", () => {
+  it("carries private money in forward as a credit, including after editing and deleting archived records",async()=>{
+    const credit = {kind:"credit",source:"Money borrowed",date:"2026-03-20",id:"borrowed",currency:"PHP",
+      amount:350050,method:"Bank",title:"Friend",reference:"",notes:"",revision:0};
+    const save = (fields:object)=>request(2,{action:"save",entry:{...credit,...fields}});
+    for (const fields of [{source:"Salary"},{amount:-3},{currency:"GBP"},{monthly:true}]) {
+      expect((await save(fields)).status).toBe(400);
+    }
+    expect((await save({})).status).toBe(200);
+    expect(await (await request(2)).json()).toMatchObject({entries:[{...credit,revision:1}]});
+    const later = async(id:number)=>(await request(id,undefined,"2026-06")).json();
+    expect(await later(1)).toEqual({entries:[],visible:true});
+    expect(await later(2)).toMatchObject({entries:[],archived:{SAR:0,MYR:0,PHP:350050}});
+    expect((await save({amount:500,currency:"MYR",revision:1})).status).toBe(200);
+    expect(await later(2)).toMatchObject({archived:{SAR:0,MYR:500,PHP:0}});
+    expect((await request(2,{action:"remove",id:credit.id,revision:2})).status).toBe(200);
+    expect(await later(2)).toEqual({entries:[],visible:true});
+  });
   it("allows owner-only buys, revision checks and private plans without double-counting archived costs",async()=>{
     db.exec("UPDATE users SET username='wmanwar' WHERE id=1");
     const buy = {...entry,id:"coin",category:"Investment",monthly:false,investment:{asset:"BTC"}};
@@ -68,13 +85,20 @@ describe("authenticated expense records", () => {
     const view = {id:"view:currencies",kind:"currency-settings",revision:0,currencies:["SAR","PHP"]};
     const delta = {id:"adjustment:a",kind:"adjustment",revision:0,currency:"PHP",amount:-520,date:"2027-02-05"};
     const save=(data:object)=>request(2,{action:"save",entry:data});
+    expect((await save({...view,includeInvestments:true})).status).toBe(403);
+    db.exec("UPDATE users SET username='wmanwar' WHERE id=1");
+    const owner = (flag:unknown)=>request(1,{action:"save",entry:{...view,includeInvestments:flag}},"2026-03","wmanwar");
+    expect((await owner("yes")).status).toBe(400);
+    expect((await owner(true)).status).toBe(200);
     for(const currencies of [[],["GBP"],["SAR","SAR"]]) expect((await save({...view,currencies})).status).toBe(400);
     expect((await save(view)).status).toBe(200);
     expect((await save(delta)).status).toBe(200);
     expect(await (await request(2,undefined,"2028-01")).json()).toMatchObject({
       view:{...view,revision:1},funds:[{...delta,revision:1}],order:[delta.id]
     });
-    expect(await (await request(1)).json()).toEqual({entries:[],visible:true});
+    expect(await (await request(1,undefined,"2027-01","wmanwar")).json()).toMatchObject({
+      view:{...view,revision:1,includeInvestments:true},entries:[],visible:true
+    });
   });
   it("requires the right session and validates input", async () => {
     expect((await request(0)).status).toBe(401);
@@ -128,5 +152,11 @@ describe("authenticated expense records", () => {
       funds:[{...opening, revision:1},{...salary,revision:1}]
     });
     expect(await (await request(2,undefined,"2027-01")).json()).toEqual({entries:[],visible:true});
+    const remove = {action:"remove",id:salary.id,revision:1};
+    expect((await request(2,remove)).status).toBe(409);
+    expect((await request(1,remove)).status).toBe(200);
+    expect(await (await request(1,undefined,"2027-01")).json()).toMatchObject({
+      funds:[{...opening,revision:1}],archived:{SAR:-1025,PHP:15000,MYR:-3000}
+    });
   });
 });

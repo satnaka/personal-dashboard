@@ -48,7 +48,7 @@ export function InvestmentSettingsEditor({settings, book, onClose}: Props) {
   return <Dialog title="Prices & plan" panel onClose={()=>{ if(!book.busy) onClose(); }}>
     <form className="transaction-form" onSubmit={submit}>
       <strong>Reference prices · USD</strong>
-      <small>Manual quotes drive both portfolio value and DCA scenarios. They never change purchase costs.</small>
+      <small>BTC, ETH and XRP inputs are for DCA scenarios only. Other assets use manual USD prices in the portfolio.</small>
       <div className="form-grid">
         {assets.map((a,i)=>field("p"+i,a+" price",settings.quotes.find(q=>q.asset===a)?.price,enabled && i<3))}
         {field("fx","Default MYR per USD",settings.myrRate||undefined,false)}

@@ -10,8 +10,11 @@ import { TransactionEditor } from "./TransactionEditor";
 import { masked } from "./ExpenseOverview";
 import { InvestmentSettingsEditor } from "./InvestmentSettingsEditor";
 import { InvestmentPlan } from "./InvestmentPlan";
+import type { Market } from "../lib/market";
+import { MarketSource } from "./MarketSummary";
 
 interface Props {
+  market: Market;
   book: ExpenseBook;
   currency: Currency;
   focus: string;
@@ -20,7 +23,7 @@ interface Props {
   back: () => void;
 }
 
-export function InvestmentDashboard({book,currency,focus,back,hidden,toggle}: Props) {
+export function InvestmentDashboard({book,currency,focus,back,hidden,toggle,market}: Props) {
   const [view,setView] = useState("Portfolio");
   const [selected,setSelected] = useState(focus);
   const [editing,setEditing] = useState<Expense | "new" | null>(null);
@@ -51,7 +54,7 @@ export function InvestmentDashboard({book,currency,focus,back,hidden,toggle}: Pr
       </nav>
       {view === "Portfolio" ? <>
         {detail && <PurchaseDetail entry={detail} mask={mask} edit={() => setEditing(detail)} close={() => setSelected("")}/>}
-        <Portfolio entries={entries} settings={settings} today={book.today} mask={mask} hidden={hidden}
+        <Portfolio entries={entries} settings={settings} today={book.today} mask={mask} hidden={hidden} market={market}
           prices={showSettings} add={() => setEditing("new")} />
         <section className="purchase-list">
           <header><h2>Purchase log</h2>
@@ -114,11 +117,12 @@ function PurchaseDetail({entry,mask,edit,close}: {entry:Expense;mask:Mask;edit:(
   </section>;
 }
 
-function Portfolio({entries,settings,today,mask,hidden,prices,add}: {
+function Portfolio({entries,settings,today,mask,hidden,prices,add,market}: {
+  market:Market;
   entries:Expense[]; settings:InvestmentSettings; today:string; mask:Mask; hidden:boolean;
   prices:()=>void; add:()=>void;
 }) {
-  const {cash,cost,fees,positions,profit,value,cashOnly,scheduled} = holdings(entries,settings,today);
+  const {cash,cost,fees,positions,profit,value,cashOnly,scheduled} = holdings(entries,settings,today,market.quotes);
   if (!entries.length) return <section className="investment-empty">
     <TrendingUp size={28} /><h2>Start with a purchase</h2>
     <p>Record an investment here or choose Investment in Expenses. Both use one account entry.</p>
@@ -143,9 +147,10 @@ function Portfolio({entries,settings,today,mask,hidden,prices,add}: {
       </dl>
     </section>
     {positions.length>0 && <section className="holdings">
-      <header><h2>Holdings</h2><button onClick={prices}>Update prices</button></header>
-      <p>{value===null ? "Set manual USD prices for all holdings to see total value and P/L." :
-        "Estimates use your entered USD prices, not live market quotes."}</p>
+      <header><h2>Holdings</h2>{!hidden && <MarketSource market={market}/>}
+        <button onClick={prices}>Manual prices</button></header>
+      <p>BTC, ETH and XRP use live USD prices. Other assets use manual prices.
+        {value===null && !hidden && " Total value needs a price for each holding."}</p>
       {!hidden && <div className="cost-ribbon" aria-label="Share of total cost">
         {positions.map((p,i)=><span key={p.asset} data-hue={i%5} style={{flex:p.cost}}
           title={p.asset+" · "+percent(p.cost/cost)} />)}
@@ -155,7 +160,7 @@ function Portfolio({entries,settings,today,mask,hidden,prices,add}: {
         <div><small>Quantity</small>{mask(quantity(p.units))}</div>
         <div><small>Cost / Fees</small>{mask(dollars(p.cost)+" / "+quantity(p.fees))}</div>
         <div><small>Avg. per unit</small>{mask(dollars(p.average,10))}</div>
-        <div><small>Price / Value</small>{p.quote ? mask(dollars(p.quote,12)+" / "+quantity(Math.round(p.value!*100)/100)) : "Not priced"}</div>
+        <div><small>Price / Value</small>{hidden ? masked : p.quote ? dollars(p.quote,6)+" / "+quantity(Math.round(p.value!*100)/100) : "Not priced"}</div>
         <div><small>Unrealised P/L</small>
           <b className={p.profit===null || hidden ? "" : p.profit<0 ? "loss" : "gain"}>{p.profit===null?"—":mask(dollars(p.profit))}</b></div>
       </div>)}

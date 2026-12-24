@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
 import {
-  CATEGORIES, CURRENCIES, METHODS, convertTransfer, money, parseAmount, validEntry,
-  type Category, type Currency, type Destination, type Transaction
+  CATEGORIES, CURRENCIES, METHODS, MONEY_IN_TYPES, convertTransfer, money, parseAmount, validEntry,
+  type Category, type Currency, type Destination, type MoneyIn, type Transaction
 } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
 import { Dialog } from "./CalendarParts";
@@ -27,10 +27,12 @@ const decimal = (value?: number) => value == null ? "" : (value / 100).toFixed(2
 
 export function TransactionEditor({ kind, original, currency, date, book, onClose, onSaved, purchase }: Props) {
   const transfer = kind === "transfer";
+  const incoming = kind === "credit";
+  const [source,setSource] = useState<MoneyIn["source"]>(original?.kind === "credit" ? original.source : "Other");
   const sent = original?.kind === "transfer" ? original : undefined;
   const expense = original?.kind === "expense" ? original : undefined;
   const [id] = useState(() => original?.id ?? crypto.randomUUID());
-  const [unit, setUnit] = useState(expense?.currency ?? currency);
+  const [unit, setUnit] = useState(original?.currency ?? currency);
   const [to, setTo] = useState<Destination>(sent?.destination ?? (currency === "PHP" ? "PHP" : "MYR"));
   const [start, setStart] = useState(original?.date ?? date);
   const [amount, setAmount] = useState(decimal(original?.amount));
@@ -48,7 +50,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
   const [details, setDetails] = useState(!!expense?.investment?.fill || !!purchase);
   const defaultFx = (c: Currency) => c === "MYR" && book.settings?.myrRate ? String(book.settings.myrRate) : "";
   const [fill, setFill] = useState(expense?.investment?.fill ?? {price:"", units:"", fee:"", fx:defaultFx(unit)});
-  const investing = !transfer && category === "Investment" && book.investmentsEnabled;
+  const investing = kind === "expense" && category === "Investment" && book.investmentsEnabled;
   const purchaseFill = investing && details ? {...fill, fee:fill.fee || "0"} : undefined;
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
@@ -78,7 +80,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
       return;
     }
     if (!minor || (transfer && (!credit || cost === null))) {
-      setError("Use positive amounts with up to 8 digits and 2 decimals. A fee can be zero.");
+      setError("Use positive amounts with up to 8 digits and 2 decimals." + (transfer ? " A fee can be zero." : ""));
       return;
     }
     const common = {
@@ -88,6 +90,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
     const entry: Transaction = transfer
       ? { ...common, kind: "transfer", currency: "SAR", destination: to, received: credit!, fee: cost!,
           ...(quote.byRate && { exchangeRate: rate }) }
+      : incoming ? { ...common, kind:"credit", currency:unit, source, title:common.title || (source === "Other" ? "Money in" : source) }
       : { ...common, kind: "expense", currency: unit, category,
           ...(investing && {investment:{asset:asset.trim(), fill:purchaseFill}}),
           monthly, until: monthly ? read("until") : "" };
@@ -103,7 +106,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
   }
 
   const label = (original ? "Edit " : transfer ? "Record " : "Add ") +
-    (expense?.monthly ? "monthly series" : kind);
+    (incoming ? "money in" : expense?.monthly ? "monthly series" : kind);
 
   return (
     <Dialog title={purchase ? (original ? "Edit investment" : "Record investment") : label} onClose={() => { if (!book.busy) onClose(); }}>
@@ -161,21 +164,27 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
           <strong>{minor && cost !== null ? money(minor + cost) + " deducted from pay" : "Transfer record only"}</strong>
           <small>Fees are not converted. No money will be sent.</small>
         </div>}
-        <label className="form-field">{transfer ? "Recipient" : "Name or merchant"}
-          <input name="title" required={!investing} maxLength={100} defaultValue={original?.title}
+        {incoming && <label className="form-field">Type of money in
+          <select value={source} onChange={e=>setSource(e.target.value as MoneyIn["source"])}>
+            {MONEY_IN_TYPES.map(type=><option key={type}>{type}</option>)}
+          </select>
+        </label>}
+        <label className="form-field">{transfer ? "Recipient" : incoming ? "Received from" : "Name or merchant"}
+          <input name="title" required={!investing && !incoming} maxLength={100} defaultValue={original?.title}
             onChange={e => {
-              if (!book.investmentsEnabled || transfer || manualCategory || monthly) return;
+              if (!book.investmentsEnabled || kind !== "expense" || manualCategory || monthly) return;
               const inferred = inferInvestment(e.target.value);
               setCategory(inferred !== null ? "Investment" : CATEGORIES[0]);
               if (inferred) setAsset(inferred);
             }}
-            placeholder={transfer ? "Family, savings account…" : investing ? "Optional label or broker" : "Lunch, rent, groceries…"} />
+            placeholder={transfer ? "Family, savings account…" : incoming ? "Name or description (optional)" :
+              investing ? "Optional label or broker" : "Lunch, rent, groceries…"} />
         </label>
         <div className="form-grid">
           <label className="form-field">{monthly ? "First date" : "Date"}
             <input type="date" min="1000-01-01" max="9999-12-31" required value={start} onChange={e => setStart(e.target.value)} />
           </label>
-          {!transfer && <label className="form-field">Category
+          {kind === "expense" && <label className="form-field">Category
             <select name="category" value={category} disabled={purchase} onChange={e => {
               setManualCategory(true);
               setCategory(e.target.value as Category);
@@ -184,7 +193,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
             </select>
           </label>}
           <label className="form-field">Payment method
-            <select name="method" defaultValue={original?.method ?? (transfer ? "Bank" : "Card")}>
+            <select name="method" defaultValue={original?.method ?? (transfer || incoming ? "Bank" : "Card")}>
               {METHODS.map(m => <option key={m}>{m}</option>)}
             </select>
           </label>
@@ -194,7 +203,12 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
         </div>
         {investing && <InvestmentFields unit={unit} asset={asset} setAsset={a => { setAsset(a); setManualCategory(true); }}
           details={details} toggle={setDetails} fill={fill} setFill={setFill} />}
-        {!transfer && !investing && <>
+        {incoming && <div className="remit-note" aria-live="polite">
+          <strong>{minor ? "+" + money(minor,unit) : "Money in"} · {start > book.today ? "Scheduled" : "Received"}</strong>
+          <small>{source === "Money borrowed" ? "Adds cash only. Record your repayment separately when you pay it back." :
+            "Adds to your cash balance, not salary. Use Record transfer for money moved between your accounts."}</small>
+        </div>}
+        {kind === "expense" && !investing && <>
           <label className="night-check">
             <input type="checkbox" checked={monthly} onChange={e => setMonthly(e.target.checked)} />
             <strong>Repeat monthly</strong>
@@ -210,7 +224,8 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
         </label>
         {error && <p className="ledger-error" role="alert">{error}</p>}
         {confirm && <p role="alert">{expense?.monthly ? "Delete this entire series, including past months?" :
-          transfer ? "Remove both sides of this transfer and restore the pay balance?" : "Delete this expense?"}</p>}
+          transfer ? "Remove both sides of this transfer and restore the pay balance?" :
+          incoming ? "Delete this money in record and recalculate your balance?" : "Delete this expense?"}</p>}
         <div className="duty-modal-actions">
           {original && <button className="delete-button" type="button" disabled={book.busy}
             onClick={() => confirm ? remove() : setConfirm(true)}>
@@ -220,7 +235,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
           <button className="secondary-button" type="button" disabled={book.busy}
             onClick={() => confirm ? setConfirm(false) : onClose()}>Cancel</button>
           {!confirm && <button className="primary-button" disabled={book.busy}>
-            {book.busy ? "Saving…" : original ? "Save changes" : purchase ? "Save investment" : "Save " + kind}
+            {book.busy ? "Saving…" : original ? "Save changes" : purchase ? "Save investment" : incoming ? "Save money in" : "Save " + kind}
           </button>}
         </div>
       </form>

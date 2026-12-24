@@ -1,9 +1,12 @@
 import { useLayoutEffect, useState } from "react";
-import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Eye, EyeOff, Plus, RotateCw, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Eye, EyeOff, Plus, RotateCw, Wallet } from "lucide-react";
 import { monthLabel, moveDate } from "../lib/calendar";
 import { parseDateKey, toDateKey } from "../lib/duty";
 import { money, offsetMonth, type Adjustment, type Currency, type Transaction } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
+import { useMarket } from "../lib/useMarket";
+import { accountInvestment, type InvestmentValue } from "../lib/market";
+import { MarketSource } from "./MarketSummary";
 import { CurrencyAccounts, masked, SpendingChart } from "./ExpenseOverview";
 import { TransactionHistory } from "./TransactionHistory";
 import { TransactionEditor, type EditorState } from "./TransactionEditor";
@@ -40,6 +43,13 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
   const payment = book.payments.find(p => p.workMonth === workMonth);
   const period = month.localeCompare(book.today.slice(0, 7));
   const active = accounts.find(a => a.currency === currency)!;
+  const include = book.includeInvestments && period === 0;
+  const market = useMarket(book.investmentsEnabled && !hidden && (include || portfolio !== null));
+  const values = new Map<Currency, InvestmentValue>();
+  if (include && !hidden) {
+    for (const unit of book.currencies) values.set(unit, accountInvestment(book.investments, unit, book.today, market));
+  }
+  const investment = values.get(currency);
   const show = (amount: number) => hidden ? masked : money(amount, currency);
   const maskLabel = hidden ? "Reveal amounts" : "Mask amounts";
   const add = () => setEditor({kind: "expense"});
@@ -57,7 +67,7 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
 
   if (portfolio !== null && book.investmentsEnabled) return <InvestmentDashboard
     book={book} currency={currency} focus={portfolio} hidden={hidden} toggle={() => setHidden(!hidden)}
-    back={() => setPortfolio(null)} />;
+    market={market} back={() => setPortfolio(null)} />;
   return (
     <main className="expenses" data-currency={currency}>
       <div className="expenses-inner">
@@ -86,8 +96,10 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
               onClick={() => changeMonth(moveDate(selected, "Month", 1))}><ChevronRight /></button>
           </div>
           <div className="expense-actions">
+            <button className="secondary-button add-credit" onClick={() => setEditor({kind:"credit"})}
+              aria-label="Add money in" disabled={!book.ready}><ArrowDownLeft size={17}/>Money in</button>
             <button className="secondary-button" onClick={() => setEditor({kind: "transfer"})}
-              disabled={!book.ready}><ArrowUpRight size={17} />Record transfer</button>
+              aria-label="Record transfer" disabled={!book.ready}><ArrowUpRight size={17} />Transfer</button>
             <button className="primary-button" disabled={!book.ready} onClick={add}><Plus size={17} />Add expense</button>
           </div>
         </div>
@@ -96,7 +108,14 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
         </div>}
         {!book.ready && !book.error && <p role="status">Loading expenses…</p>}
         {book.ready && <>
-          <CurrencyAccounts period={period} accounts={accounts} currency={currency} month={month} hidden={hidden}
+          {book.investmentsEnabled && period === 0 && <div className="market-controls">
+            <label>
+              <input type="checkbox" role="switch" checked={include} disabled={book.busy} onChange={book.toggleInvestments}/>
+              Include investments
+            </label>
+            {include && !hidden && <MarketSource market={market}/>}
+          </div>}
+          <CurrencyAccounts period={period} accounts={accounts} currency={currency} month={month} hidden={hidden} values={values}
             choose={unit => select({ currency: unit })} />
           <div className="ledger-columns">
             <div>
@@ -113,14 +132,23 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
                       payment ? show(active.paid) : "Not recorded"}</b></div>
                   <div><span>Transfers &amp; fees</span><b>− {show(active.sent + active.fees)}</b></div>
                 </> : <div><span>Transfers received</span><b>+ {show(active.received)}</b></div>}
+                {active.moneyIn > 0 && <div><span>Other money in</span><b>+ {show(active.moneyIn)}</b></div>}
                 <div><span>Monthly expenses</span><b>− {show(active.spent - active.invested)}</b></div>
                 {active.invested > 0 && <div><button onClick={() => setPortfolio("")}>Investments</button><b>− {show(active.invested)}</b></div>}
+                {investment?.value != null && <>
+                  <div><span>Available cash</span><b>{show(active.balance)}</b></div>
+                  <div><button onClick={() => setPortfolio("")}>Crypto value</button><b>+ {show(investment.value)}</b></div>
+                </>}
                 <div className="balance-total">
-                  <span>{period < 0 ? "Closing balance" : period > 0 ? "Projected balance" : "Available now"}</span>
-                  <b>{show(active.balance)}</b>
+                  <span>{period < 0 ? "Closing balance" : period > 0 ? "Projected balance" :
+                    investment?.value != null ? "Cash + crypto" : "Available now"}</span>
+                  <b>{show(active.balance + (investment?.value ?? 0))}</b>
                 </div>
+                {investment?.tracked && investment.value === null &&
+                  <small>Cash only · {market.status === "loading" ? "Getting prices…" : "Missing current prices. Retrying automatically."}</small>}
+                {!!investment?.excluded && <small>{investment.excluded} excluded · Live values require BTC, ETH or XRP units.</small>}
                 {period === 0 && active.balance !== active.projected &&
-                  <div><small>Projected month-end</small><small>{show(active.projected)}</small></div>}
+                  <div><small>Projected month-end cash</small><small>{show(active.projected)}</small></div>}
                 <button className="balance-action" onClick={()=>{
                   if (period !== 0) changeMonth(new Date());
                   setAccountMode("balance");
@@ -136,7 +164,7 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
                 Show expenses on calendar
               </label>
             </div>
-            <TransactionHistory key={currency + month + day} account={active} hidden={hidden} day={day}
+            <TransactionHistory key={currency + month + day} account={active} hidden={hidden} day={day} book={book}
               clearDay={() => select({ currency })} add={add}
               edit={original => original.kind === "adjustment" ? setAccountMode(original) :
                 original.kind === "salary" ? onSalary(original.workMonth) :
@@ -144,7 +172,7 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
           </div>
         </>}
         {opening && <OpeningEditor book={book} currency={currency} onClose={() => setOpening(false)} />}
-        {accountMode && book.ready && <AccountEditor account={active} book={book} mode={accountMode}
+        {accountMode && book.ready && <AccountEditor account={active} book={book} mode={accountMode} investment={investment}
           close={()=>setAccountMode(null)}/>}
         {editor && <TransactionEditor {...editor} date={day || toDateKey(selected)} currency={currency}
           book={book} onClose={() => setEditor(null)} onSaved={saved} />}

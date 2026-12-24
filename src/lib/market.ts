@@ -1,0 +1,74 @@
+import { CURRENCIES, type Currency, type Expense } from "./expenses";
+import { COINS, type Coin } from "./investment";
+
+const ids = { BTC:"bitcoin", ETH:"ethereum", XRP:"ripple" };
+const units = ["USD", ...CURRENCIES] as const;
+type Unit = typeof units[number];
+type Quote = { price:number; dayAgo:number | null; updated:number };
+export type Quotes = Partial<Record<Coin, Partial<Record<Unit, Quote>>>>;
+export type Market = { quotes:Quotes; previous:Quotes; status:"loading" | "ready" | "unavailable" };
+export const priceUrl = "https://api.coingecko.com/api/v3/simple/price?ids=" + Object.values(ids).join(",")
+  + "&vs_currencies=" + units.join(",").toLowerCase() + "&include_last_updated_at=true&include_24hr_change=true&precision=full";
+export const initialMarket: Market = {quotes:{},previous:{},status:"loading"};
+export const validFor = 5 * 60_000;
+
+export function coinFor(asset:string) {
+  return COINS.find(c => c === asset || ids[c].toUpperCase() === asset);
+}
+
+export function readQuotes(input:unknown, now:number): Quotes {
+  const quotes:Quotes = {};
+  if (!input || typeof input !== "object") return quotes;
+  for (const coin of COINS) {
+    const row = (input as Record<string,Record<string,unknown>>)[ids[coin]];
+    const time = row?.last_updated_at;
+    if (typeof time !== "number" || !Number.isSafeInteger(time)) continue;
+    const updated = time * 1000;
+    if (updated > now + 60_000 || now - updated >= validFor) continue;
+    for (const unit of units) {
+      const key = unit.toLowerCase();
+      const price = row[key], change = row[key+"_24h_change"];
+      if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) continue;
+      const dayAgo = typeof change === "number" && Number.isFinite(change) && change > -100
+        ? price / (1 + change / 100) : null;
+      (quotes[coin] ??= {})[unit] = {price, dayAgo, updated};
+    }
+  }
+  return quotes;
+}
+
+export function accountInvestment(entries: Expense[], currency: Currency, today: string, market: Market) {
+  let excluded = 0;
+  const lots = new Map<Coin,number>();
+  for (const entry of entries) {
+    if (entry.currency !== currency || entry.date > today || !entry.investment) continue;
+    const {asset,fill} = entry.investment;
+    const coin = coinFor(asset);
+    if (!coin || !fill) { excluded++; continue; }
+    lots.set(coin, (lots.get(coin) ?? 0) + Number(fill.units));
+  }
+
+  const empty = {value:null, change:null, since:"", excluded, tracked:lots.size > 0};
+  if (!lots.size) return empty;
+  let current = 0, previous = 0, dayAgo = 0;
+  for (const [coin,quantity] of lots) {
+    const quote = market.quotes[coin]?.[currency];
+    // Never silently price an incomplete basket at zero or at its purchase price.
+    if (!quote) return empty;
+    current += quantity * quote.price;
+    previous += quantity * (market.previous[coin]?.[currency]?.price ?? NaN);
+    dayAgo += quantity * (quote.dayAgo ?? NaN);
+  }
+  const value = Math.round(current * 100);
+  if (!Number.isSafeInteger(value)) return empty;
+  // Reprice the same quantities on both sides. Cash activity cannot trigger a pulse.
+  const last = Number.isFinite(previous);
+  const change = value - Math.round((last ? previous : dayAgo) * 100);
+  return {...empty, value, change:Number.isSafeInteger(change) ? change : null,
+    since:last ? "since update" : "24h"};
+}
+
+export type InvestmentValue = ReturnType<typeof accountInvestment>;
+export function movement(investment?: InvestmentValue) {
+  return investment?.change ? investment.change > 0 ? "up" : "down" : undefined;
+}

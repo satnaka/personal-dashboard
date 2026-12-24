@@ -144,7 +144,7 @@
 .history > header { margin-bottom:14px; justify-content:space-between }
 .date-chip { font-size:12px; font-weight:500; color:var(--unit); background:var(--hover); padding:5px 10px; border-radius:20px }
 .history .search { background:var(--side); height:40px }
-.flow-filters { margin-block:14px 17px; gap:3px }
+.flow-filters { margin-block:14px 17px; gap:3px; flex-wrap:wrap }
 .flow-filters button { font-size:12px; font-weight:500; padding:7px 13px; border-radius:18px; color:var(--muted) }
 .flow-filters button:hover { background:var(--hover) }
 .flow-filters button[aria-pressed=true] { background:var(--accent); color:var(--on-accent) }
@@ -158,6 +158,12 @@
   position:sticky; top:0; z-index:1; background:var(--bg); padding-block:19px 8px;
   font-size:12px; font-weight:500; color:var(--muted); justify-content:space-between;
 }
+.transaction-actions { display:flex; align-items:center; border-bottom:1px solid var(--line) }
+.transaction-actions .transaction-row { min-width:0; border:0 }
+.entry-in { color:var(--in); font-size:11px; margin-right:3px; font-weight:700 }
+.expense-actions .add-credit { color:var(--in) }
+.salary-delete { flex:none; display:grid; place-items:center; width:40px; height:44px; color:var(--muted); border-radius:10px }
+.salary-delete:is(:hover,:focus-visible) { background:var(--side); color:var(--danger) }
 .transaction-row {
   width:100%; display:grid; grid-template-columns:auto minmax(0,1fr) auto 15px;
   align-items:center; text-align:left; gap:12px; min-height:65px; padding:9px 0;
@@ -180,6 +186,10 @@
   .expense-heading h1 { font-size:26px }
   .flow-filters button { padding-inline:10px }
 }
+@media (min-width:761px) and (max-width:915px) {
+  .expense-heading { flex-wrap:wrap }
+  .expense-actions { width:100%; justify-content:end }
+}
 @media (max-width:760px) {
   .expenses-inner { width:auto; padding-inline:16px }
   .expenses-nav { height:56px; gap:0 }
@@ -188,8 +198,8 @@
   .expense-heading h1 { font-size:24px }
   .expense-month { margin:0 0 0 auto; font-size:12px }
   .expense-month button:nth-child(2) { min-width:101px }
-  .expense-actions { width:100% }
-  .expense-actions button { flex:1; min-height:40px }
+  .expense-actions { width:100%; gap:6px }
+  .expense-actions button { flex:1 1 auto; min-height:40px; padding-inline:7px; font-size:12px; gap:4px }
   .currency-rail {
     display:flex; gap:9px; margin-inline:-16px; padding:4px 16px;
     overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none;
@@ -211,6 +221,7 @@
   .transaction-form select { font-size:16px }
 }
 @media (max-width:370px) {
+  .expense-actions button svg { display:none }
   .expense-actions button,.flow-filters button { font-size:11px; padding-inline:8px }
   .expense-month .icon { width:25px }
   .expense-heading h1 { font-size:21px }

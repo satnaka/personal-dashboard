@@ -64,7 +64,7 @@ export function useExpenses(username: string, month: string, today: string) {
           return { ...current, funds, order };
         }
         const entries = current.entries.filter(entry => entry.id !== id);
-        if (saved?.kind === "expense" || saved?.kind === "transfer") {
+        if (saved?.kind === "expense" || saved?.kind === "transfer" || saved?.kind === "credit") {
           const index = current.entries.findIndex(entry => entry.id === id);
           entries.splice(Math.max(0, index), 0, saved);
         }
@@ -86,13 +86,22 @@ export function useExpenses(username: string, month: string, today: string) {
     .sort((a,b) => b.date.localeCompare(a.date));
   const openings = (data?.funds ?? []).filter((e): e is OpeningBalance => e.kind === "opening");
   const currencies = data?.view?.currencies ?? [...CURRENCIES];
+  const includeInvestments = !!data?.investmentsEnabled && data.view?.includeInvestments === true;
+  function saveView(visible:typeof currencies, include = includeInvestments) {
+    return commit({action:"save",entry:{kind:"currency-settings",id:"view:currencies",
+      revision:data?.view?.revision ?? 0,currencies:visible, ...(data?.investmentsEnabled && {includeInvestments:include})}});
+  }
+  function toggleInvestments() {
+    saveView(currencies, !includeInvestments)
+      .catch(err => setError(err.message || "Could not update account view."));
+  }
   const days = useMemo(() => calendarTotals(data?.visible ?
     data.entries.filter(e => !data.view || data.view.currencies.includes(e.currency)) : [], month), [data, month]);
   const investments = useMemo(() => (data?.entries ?? []).filter((e): e is Expense => e.kind === "expense" && !!e.investment)
     .sort((a,b) => b.date.localeCompare(a.date)), [data]);
   return { accounts, days, sar: accounts[0], payments, openings, today, month, ready: !!data, visible: !!data?.visible,
     error, busy, toggle, reload, commit, investments, settings:data?.settings, investmentsEnabled:data?.investmentsEnabled === true,
-    currencies, view:data?.view, hidden, setHidden, receipt };
+    currencies, view:data?.view, saveView, includeInvestments, toggleInvestments, hidden, setHidden, receipt };
 }
 
 export type ExpenseBook = ReturnType<typeof useExpenses>;

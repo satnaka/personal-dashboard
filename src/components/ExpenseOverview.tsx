@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { dateLabel } from "../lib/calendar";
 import { parseDateKey } from "../lib/duty";
+import { movement, type InvestmentValue } from "../lib/market";
+import { PriceMove } from "./MarketSummary";
 import {
   amountText, daysInMonth, money, type Account, type Currency, type Posting
 } from "../lib/expenses";
@@ -18,6 +20,7 @@ function dailyExpenses(items: Posting[], month: string) {
 }
 
 interface AccountsProps {
+  values: Map<Currency, InvestmentValue>;
   period: number;
   accounts: Account[];
   currency: Currency;
@@ -26,7 +29,7 @@ interface AccountsProps {
   choose: (currency: Currency) => void;
 }
 
-export function CurrencyAccounts({ accounts, currency, month, hidden, choose, period }: AccountsProps) {
+export function CurrencyAccounts({ accounts, currency, month, hidden, choose, period, values }: AccountsProps) {
   const rail = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = rail.current!;
@@ -41,20 +44,29 @@ export function CurrencyAccounts({ accounts, currency, month, hidden, choose, pe
           daily.slice(i * 4, i * 4 + 4).reduce((sum,n) => sum + n, 0));
         const max = Math.max(1, ...groups);
         const active = a.currency === currency;
+        const investment = values.get(a.currency);
+        const total = a.balance + (investment?.value ?? 0);
         return (
           <button key={a.currency} aria-pressed={active} data-currency={a.currency}
-            aria-label={a.currency + " expenses"} onClick={() => choose(a.currency)}>
+            data-direction={movement(investment)} data-priced={investment?.value != null}
+            aria-label={a.currency + " expenses"} aria-describedby={"balance-"+a.currency} onClick={() => choose(a.currency)}>
             <span className="rail-unit"><b>{a.currency}</b> {names[a.currency]}
               {active && <Check size={15} />}</span>
-            <strong className={!hidden && amountText(a.balance).length > 9 ? "long-balance" : undefined}>
-              {hidden ? masked : amountText(a.balance)}
+            <strong id={"balance-"+a.currency} className={!hidden && amountText(total).length > 9 ? "long-balance" : undefined}>
+              {hidden ? masked : amountText(total)}
             </strong>
-            <small>{period < 0 ? "Closing balance" : period > 0 ? "Projected balance" : "Available balance"}</small>
+            {investment?.value != null ? <>
+              <small>Available balance · Cash + crypto</small>
+              <PriceMove investment={investment}/>
+            </> : <>
+            <small>{period < 0 ? "Closing balance" : period > 0 ? "Projected balance" :
+              investment?.tracked || investment?.excluded ? "Cash only" : "Available balance"}</small>
             <span className="mini-bars" aria-hidden="true">
               {groups.map((value,i) => <i key={i}>
                 {!hidden && value > 0 && <i style={{height: Math.max(6, 100 * value / max) + "%"}} />}
               </i>)}
             </span>
+            </>}
           </button>
         );
       })}

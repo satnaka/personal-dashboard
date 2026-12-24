@@ -96,6 +96,19 @@ rewrite opening balances, income or expenses. Open an adjustment to remove
 it. **Visible currencies** in Expenses saves the selected accounts per user,
 including the calendar filter. The controls do not delete hidden entries.
 
+In **SAR → Transactions**, **IN** filters incoming funds. A confirmed
+salary appears once on its payment date, not its work month. Select the
+bin beside Salary to preview the cash balance and confirm deletion. This
+removes the same deposit from salary history and recalculates carry-over;
+other transactions, scheduled payments and pay estimates remain separate.
+
+**Money in** is available to everyone. Choose a currency, date, and type
+(money borrowed, debt repaid to me, refund, gift, side income or other).
+The sender, reference and notes are optional. A receipt credits only that
+account on its date. It is not payroll, a transfer, or negative spending.
+Choose the transaction to edit or delete it. The app does not automatically
+create a repayment schedule for borrowed money.
+
 The server enables **Investments** only for the authorised owner, using the
 authenticated session. Other users see a locked tab. Use **Add expense →
 Investment** for a single debit or **Record investment** for a detailed
@@ -103,8 +116,23 @@ purchase. Enter USD unit price, quantity, USD fee and local currency per
 USD. The fee is included once. No order is sent to an exchange. Open an
 investment row to view the original fill, edit or delete it. Amount-only
 records affect cash but not tracked units. Scheduled purchases enter
-holdings on their date. Manual quotes support valuations; they are not a
-live feed.
+holdings on their date.
+
+**Expenses → Include investments** is an owner-only preference, off by
+default. In the current month, each account adds the current value of just
+the BTC, ETH and XRP units bought from that currency to its cash. Only
+cash is reconciled, carried over and used for the transaction history.
+The first price movement compares today's quantities with 24h ago. Later
+readings compare those same units with the previous refresh. A gain
+glows green and a loss red; reduced-motion mode uses static colours.
+
+The browser requests [CoinGecko public prices](https://docs.coingecko.com/demo/reference/simple-price)
+for a fixed basket in USD, SAR, MYR and PHP approximately every minute
+while the view is visible. It sends no account data, credentials or
+quantities. Missing, failed or expired (five-minute) quotes leave the
+affected account on cash only. The portfolio uses USD prices for those
+three coins and manual prices for other assets. Market updates never
+overwrite manually entered scenario prices.
 
 **Prices & plan** manages private reference prices and optional DCA inputs.
 The 36-month schedule starts January 2027 at t=2. Scenarios assume fixed

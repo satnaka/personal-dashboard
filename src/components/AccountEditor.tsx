@@ -2,9 +2,12 @@ import { useState, type FormEvent } from "react";
 import { CURRENCIES, money, parseAmount, type Account, type Adjustment, type Currency } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
 import { Dialog } from "./CalendarParts";
+import { movement, type InvestmentValue } from "../lib/market";
+import { PriceMove } from "./MarketSummary";
 
 type Mode = "currencies" | "balance" | Adjustment;
-export function AccountEditor({mode,book,account,close}: {
+export function AccountEditor({mode,book,account,close,investment}: {
+  investment?:InvestmentValue;
   mode:Mode; book:ExpenseBook; account:Account; close:()=>void;
 }) {
   const [error,setError] = useState("");
@@ -22,8 +25,7 @@ export function AccountEditor({mode,book,account,close}: {
     try {
       if (mode === "currencies") {
         if (!units.length) return setError("Keep at least one currency visible.");
-        await book.commit({action:"save",entry:{kind:"currency-settings",id:"view:currencies",
-          revision:book.view?.revision ?? 0,currencies:CURRENCIES.filter(c=>units.includes(c))}});
+        await book.saveView(CURRENCIES.filter(c=>units.includes(c)));
       } else if (mode === "balance") {
         if (!currentMonth || delta === null) return setError("Enter today's balance with up to two decimals.");
         if (delta) await book.commit({action:"save",entry:{id,kind:"adjustment",revision:0,
@@ -46,6 +48,12 @@ export function AccountEditor({mode,book,account,close}: {
         </label>)}
         <button className="primary-button" disabled={book.busy || !units.length}>Save currencies</button>
       </> : mode==="balance" ? <>
+        {investment?.value != null && <div className="market-preview" data-direction={movement(investment)}>
+          <small>Available balance · Cash + crypto</small>
+          <strong>{money(account.balance + investment.value,unit)}</strong>
+          <PriceMove investment={investment}/>
+          <small>Enter cash only. Crypto worth {money(investment.value,unit)} is added separately.</small>
+        </div>}
         <label className="form-field">Available now ({unit})
           <input required inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)}/>
         </label>

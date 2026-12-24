@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { DutyDashboard } from "../src/components/DutyDashboard";
 import { DEFAULT_SALARY_SETTINGS } from "../src/lib/duty";
 import { offsetMonth, type Ledger } from "../src/lib/expenses";
+import { priceUrl } from "../src/lib/market";
 
 let book: Ledger;
 beforeEach(() => {
@@ -12,6 +13,8 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function() { this.setAttribute("open",""); };
   HTMLDialogElement.prototype.close = function() { this.removeAttribute("open"); };
   vi.stubGlobal("fetch",vi.fn(async (_url: string, init: RequestInit) => {
+    if (_url === priceUrl) return Response.json({bitcoin:{last_updated_at:Math.floor(Date.now()/1000),
+      sar:100000,sar_24h_change:25,myr:120000,usd:30000}});
     if (!init.body) return Response.json(book);
     const change = JSON.parse(String(init.body));
     if (change.action === "visibility") book.visible = change.visible;
@@ -44,6 +47,8 @@ it("reconciles current cash and hides an account without exposing owner tools",a
   click("Expenses");
   await screen.findByRole("button",{name:"SAR expenses"});
   expect(screen.getByRole("button",{name:"Investments"})).toBeDisabled();
+  expect(screen.queryByRole("switch",{name:"Include investments"})).toBeNull();
+  expect(fetch).not.toHaveBeenCalledWith(priceUrl,expect.anything());
   click("Visible currencies");
   fireEvent.click(screen.getByLabelText("MYR"));
   click("Save currencies");
@@ -78,6 +83,29 @@ it("recognises investment expenses, opens the matched purchase, and reverses a d
   const transaction = await screen.findByText("Investment BTC");
   expect(screen.getByRole("status")).toHaveTextContent("Money out−SAR 945.00");
   expect(document.querySelector('[data-coin="₿"]')).toBeInTheDocument();
+  const sar = () => screen.getByRole("button",{name:"SAR expenses"});
+  expect(sar()).toHaveTextContent("-945.00");
+  fireEvent.click(screen.getByLabelText("Include investments"));
+  await waitFor(()=>expect(sar()).toHaveAttribute("data-direction","up"));
+  expect(fetch).toHaveBeenCalledWith(priceUrl,expect.objectContaining({credentials:"omit",referrerPolicy:"no-referrer"}));
+  expect(sar()).toHaveTextContent("55.00");
+  expect(sar()).toHaveTextContent("+200.00");
+  expect(screen.getByRole("button",{name:"MYR expenses"})).toHaveTextContent("0.00");
+  expect(book.view?.includeInvestments).toBe(true);
+  click("Mask amounts");
+  expect(sar()).not.toHaveAttribute("data-direction");
+  expect(sar()).not.toHaveTextContent("55.00");
+  click("Reveal amounts");
+  await waitFor(()=>expect(sar()).toHaveAttribute("data-direction","up"));
+  click("Set available balance");
+  expect(screen.getByLabelText("Available now (SAR)")).toHaveValue("-945.00");
+  expect(screen.getByRole("dialog")).toHaveTextContent("SAR 55.00");
+  click("Close");
+  click("Visible currencies");
+  fireEvent.click(screen.getByLabelText("PHP"));
+  click("Save currencies");
+  await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+  expect(book.view?.includeInvestments).toBe(true);
   fireEvent.click(transaction);
   expect(screen.getByRole("region",{name:"Selected investment"})).toHaveTextContent("SAR 945.00");
   click("Edit");
@@ -86,6 +114,59 @@ it("recognises investment expenses, opens the matched purchase, and reverses a d
   await screen.findByText("Start with a purchase");
   click("Expenses");
   expect(screen.getByRole("button",{name:"SAR expenses"})).toHaveTextContent("0.00");
+},20000);
+
+it("adds manual money in for any user, edits the source, and reverses only that deposit",async()=>{
+  click("Expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("MYR expenses");
+  click("Add money in");
+  fill("Amount","125.50");
+  fill("Type of money in","Money borrowed");
+  fill("Received from","Friend");
+  click("Save money in");
+  await screen.findByText("Friend");
+  expect(screen.getByRole("status")).toHaveTextContent("Money in+MYR 125.50");
+  expect(book.entries[0]).toMatchObject({kind:"credit",source:"Money borrowed",currency:"MYR",amount:12550});
+  expect(screen.getByRole("button",{name:"SAR expenses"})).toHaveTextContent("0.00");
+  click("IN");
+  fireEvent.click(screen.getByText("Friend"));
+  fill("Type of money in","Debt repaid to me");
+  fill("Amount","115.75");
+  click("Save changes");
+  await screen.findByText(/Debt repaid to me · Bank/);
+  expect(screen.getByRole("button",{name:"MYR expenses"})).toHaveTextContent("115.75");
+  expect(book.entries).toHaveLength(1);
+  fireEvent.click(screen.getByText("Friend"));
+  click("Delete");
+  click("Confirm delete");
+  await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("button",{name:"MYR expenses"})).toHaveTextContent("0.00");
+},20000);
+
+it("shows a single salary IN, cancels safely and deletes it back to zero",async()=>{
+  click("Expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Record salary");
+  const date = (screen.getByLabelText("Payment date") as HTMLInputElement).value;
+  fill("Payment date",date.slice(0,7)+"-01");
+  click("Confirm payment");
+  await screen.findByText("Salary");
+  click("IN");
+  expect(screen.getByText("Salary")).toHaveTextContent("IN");
+  expect(screen.getByRole("button",{name:"SAR expenses"})).toHaveTextContent("12,000.00");
+  click("Delete salary");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Cash balance after deletion: SAR 0.00");
+  click("Cancel");
+  expect(book.funds).toHaveLength(1);
+  click("Delete salary");
+  click("Confirm deletion");
+  await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+  expect(book.funds).toHaveLength(0);
+  expect(screen.queryByText("Salary")).toBeNull();
+  expect(screen.getByRole("button",{name:"SAR expenses"})).toHaveTextContent("0.00");
+  click("Refresh expenses");
+  expect(await screen.findByRole("button",{name:"SAR expenses"})).toHaveTextContent("0.00");
 },20000);
 
 it("keeps opening balances separate and records the previous month's actual deposit instead of the estimate", async () => {

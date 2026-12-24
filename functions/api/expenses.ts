@@ -10,7 +10,8 @@ import {
 const archiveSQL = `
   WITH closed AS (
     SELECT json_extract(payload, '$.currency') AS currency,
-           json_extract(payload, '$.amount') AS amount,
+           CASE WHEN json_extract(payload, '$.kind') = 'credit'
+                THEN json_extract(payload, '$.amount') ELSE -json_extract(payload, '$.amount') END AS signed_amount,
            CASE WHEN json_extract(payload, '$.kind') = 'transfer'
                 THEN json_extract(payload, '$.fee') ELSE 0 END AS fee,
            CASE WHEN json_extract(payload, '$.kind') = 'transfer'
@@ -21,9 +22,9 @@ const archiveSQL = `
     FROM expense_entries WHERE user_id = ?1 AND last_month < ?2
   )
   SELECT
-    SUM(CASE WHEN currency = 'SAR' THEN -amount * months - fee ELSE 0 END) AS SAR,
-    SUM(CASE WHEN currency = 'MYR' THEN -amount * months WHEN destination = 'MYR' THEN received ELSE 0 END) AS MYR,
-    SUM(CASE WHEN currency = 'PHP' THEN -amount * months WHEN destination = 'PHP' THEN received ELSE 0 END) AS PHP
+    SUM(CASE WHEN currency = 'SAR' THEN signed_amount * months - fee ELSE 0 END) AS SAR,
+    SUM(CASE WHEN currency = 'MYR' THEN signed_amount * months WHEN destination = 'MYR' THEN received ELSE 0 END) AS MYR,
+    SUM(CASE WHEN currency = 'PHP' THEN signed_amount * months WHEN destination = 'PHP' THEN received ELSE 0 END) AS PHP
   FROM closed HAVING COUNT(*) > 0`;
 
 const invalid = () => jsonResponse({ error: "Check your transaction details." }, 400);
@@ -106,6 +107,7 @@ export async function onRequest({ request, env }: FunctionContext) {
   if (change?.action !== "save") return invalid();
   if (!investor && change.entry && typeof change.entry === "object" &&
     (change.entry.kind === "investment-settings" || "investment" in change.entry ||
+      (change.entry.kind === "currency-settings" && change.entry.includeInvestments) ||
       ("category" in change.entry && change.entry.category === "Investment"))) return locked();
   // Index funding, portfolio settings and individual buys across all windows.
   // The expense date still drives the only posting; archiveSQL never counts it too.
