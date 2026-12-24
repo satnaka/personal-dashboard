@@ -1,4 +1,4 @@
-import { validPurchase, type InvestmentSettings, type Purchase } from "./investment";
+import { saleProceeds, validAsset, validPurchase, type Fill, type InvestmentSettings, type Purchase } from "./investment";
 
 export const CURRENCIES = ["SAR", "MYR", "PHP"] as const;
 export type Currency = typeof CURRENCIES[number];
@@ -47,7 +47,13 @@ export interface MoneyIn extends RecordBase {
   source: typeof MONEY_IN_TYPES[number];
 }
 
-export type Transaction = Expense | Transfer | MoneyIn;
+export interface Sale extends RecordBase {
+  kind: "sale";
+  currency: Currency;
+  investment: {asset:string; fill:Fill};
+}
+export type Trade = Expense | Sale;
+export type Transaction = Trade | Transfer | MoneyIn;
 export type Balances = Record<Currency, number>;
 
 interface Fund {
@@ -166,6 +172,11 @@ export function validEntry(value: unknown): value is Transaction {
     || typeof e.title !== "string" || !e.title.trim() || e.title.length > 100
     || typeof e.reference !== "string" || e.reference.length > 80
     || typeof e.notes !== "string" || e.notes.length > 600 || !METHODS.includes(e.method)) return false;
+  if (e.kind === "sale") {
+    return CURRENCIES.includes(e.currency) && validAsset(e.investment?.asset)
+      && !!e.investment.fill && saleProceeds(e.investment.fill) === e.amount
+      && !("monthly" in e || "destination" in e);
+  }
   if (e.kind === "credit") {
     return CURRENCIES.includes(e.currency) && MONEY_IN_TYPES.includes(e.source)
       && !("monthly" in e || "investment" in e || "destination" in e);
@@ -221,7 +232,7 @@ export function postings(entries: Transaction[], month: string): Posting[] {
       result.push({ entry, date, currency: "SAR", value: -(entry.amount + entry.fee) });
       result.push({ entry, date, currency: entry.destination, value: entry.received });
     } else {
-      result.push({ entry, date, currency: entry.currency, value: entry.kind === "credit" ? entry.amount : -entry.amount });
+      result.push({ entry, date, currency: entry.currency, value: entry.kind === "expense" ? -entry.amount : entry.amount });
     }
   }
   return result.sort((a, b) => b.date.localeCompare(a.date));
@@ -236,7 +247,7 @@ export function account(rows: Posting[], currency: Currency, opening = 0, cutoff
   // D1 returns newest first. Walk forward before the UI sorts or filters,
   // so a search never changes the balance that followed a transaction.
   const items: StatementRow[] = [];
-  let adjustment = 0, moneyIn = 0;
+  let adjustment = 0, moneyIn = 0, saleIncome = 0;
   let spent = 0, invested = 0, received = 0, sent = 0, fees = 0, paid = 0, projected = opening;
   for (let i = rows.length - 1; i >= 0; i--) {
     const row = rows[i];
@@ -249,6 +260,7 @@ export function account(rows: Posting[], currency: Currency, opening = 0, cutoff
     if (entry.kind === "adjustment") adjustment += value;
     else if (entry.kind === "salary") paid += value;
     else if (entry.kind === "credit") moneyIn += value;
+    else if (entry.kind === "sale") saleIncome += value;
     else if (entry.kind === "expense") {
       spent -= value;
       if (entry.investment) invested -= value;
@@ -259,8 +271,8 @@ export function account(rows: Posting[], currency: Currency, opening = 0, cutoff
       fees += entry.fee;
     }
   }
-  const net = adjustment + paid + moneyIn + received - spent - sent - fees;
-  return { items: items.reverse(), currency, spent, invested, adjustment, moneyIn, received, sent, fees, paid, net,
+  const net = adjustment + paid + moneyIn + saleIncome + received - spent - sent - fees;
+  return { items: items.reverse(), currency, spent, invested, adjustment, moneyIn, saleIncome, received, sent, fees, paid, net,
     opening, balance: opening + net, projected };
 }
 
@@ -277,7 +289,7 @@ export function statements(ledger: Ledger, month: string, today: string) {
     const count = Math.min(monthNumber(month), monthNumber(lastMonth(entry)) + 1) - monthNumber(entry.date);
     if (count <= 0) continue;
     if (entry.kind === "expense") opening[entry.currency] -= entry.amount * count;
-    else if (entry.kind === "credit") opening[entry.currency] += entry.amount;
+    else if (entry.kind === "credit" || entry.kind === "sale") opening[entry.currency] += entry.amount;
     else {
       opening.SAR -= entry.amount + entry.fee;
       opening[entry.destination] += entry.received;

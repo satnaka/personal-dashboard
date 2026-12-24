@@ -118,9 +118,24 @@ investment row to view the original fill, edit or delete it. Amount-only
 records affect cash but not tracked units. Scheduled purchases enter
 holdings on their date.
 
+**Expenses → Investments → Spot portfolio → Record sell** logs a completed
+sale. Select the asset and the original account, then enter the quantity
+(or **Sell all**), execution price and fee in USD, and local currency per
+USD. Net proceeds (quantity × price − fee, converted once to local cents)
+appear as one **IN** transaction. The profit is not another payment.
+
+Each asset has a separate weighted average cost per source currency.
+Purchase fees are included in the cost. A partial sale releases its share
+of the remaining cost; the final sale releases the remaining cents.
+Realised P/L is net proceeds less that cost. The trade log shows the
+original account result using the recorded rates; portfolio totals use
+USD. Edit or delete a sale from the trade log to update cash and holdings
+together. Trades replay by date, then creation order. A change that would
+oversell at any point, including a simultaneous sale, is rejected.
+
 **Expenses → Include investments** is an owner-only preference, off by
 default. In the current month, each account adds the current value of just
-the BTC, ETH and XRP units bought from that currency to its cash. Only
+the remaining BTC, ETH and XRP units bought from that currency to its cash. Only
 cash is reconciled, carried over and used for the transaction history.
 The first price movement compares today's quantities with 24h ago. Later
 readings compare those same units with the previous refresh. A gain
@@ -135,7 +150,7 @@ three coins and manual prices for other assets. Market updates never
 overwrite manually entered scenario prices.
 
 **Spot portfolio** shows market value, unrealised P/L (value minus
-fee-inclusive cost) and total return. The holdings table can be sorted;
+remaining fee-inclusive cost), realised P/L and total return. The holdings table can be sorted;
 select an asset to expand its cost details. Spot market cards and table
 trends use the same 1D, 1W, 1M or 1Y period and public CoinGecko USD history.
 These price changes are not a return on personal purchases. Missing history
@@ -151,7 +166,7 @@ Simulation settings never create cash entries. The private model parameters
 and workbook are not part of this repository.
 
 New record kinds use the existing per-user D1 table after migration 0004.
-Always load portfolio purchases, dated adjustments and private preferences
+Always load portfolio trades, dated adjustments and private preferences
 in the active window so the archive does not also count them. Deploy
 frontend and Functions together; older Functions cannot decode newer records.
 

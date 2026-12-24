@@ -42,14 +42,17 @@ function exact(value: unknown) {
   const [whole, fraction = ""] = value.split(".");
   return { n: BigInt(whole + fraction), d: 10n ** BigInt(fraction.length) };
 }
-export function purchaseDebit(fill: Fill) {
+function tradeAmount(fill: Fill, sell: boolean) {
   const p = exact(fill.price), u = exact(fill.units), f = exact(fill.fee), x = exact(fill.fx);
   if (!p?.n || !u?.n || !x?.n || !f) return null;
-  const numerator = (p.n * u.n * f.d + f.n * p.d * u.d) * x.n * 100n;
+  const numerator = (p.n * u.n * f.d + (sell ? -f.n : f.n) * p.d * u.d) * x.n * 100n;
+  if (numerator <= 0n) return null;
   const denominator = p.d * u.d * f.d * x.d;
   const cents = Number((numerator + denominator / 2n) / denominator);
   return cents > 0 && cents < 10_000_000_000 ? cents : null;
 }
+export const purchaseDebit = (fill:Fill) => tradeAmount(fill,false);
+export const saleProceeds = (fill:Fill) => tradeAmount(fill,true);
 export function validPurchase(value: Purchase | undefined, amount: number) {
   return !!value && validAsset(value.asset) &&
     (value.fill === undefined || (!!value.fill && purchaseDebit(value.fill) === amount));

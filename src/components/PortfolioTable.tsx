@@ -10,7 +10,7 @@ import { masked } from "./ExpenseOverview";
 
 type Book = ReturnType<typeof holdings>;
 type Props = {
-  book:Book; market:Market; hidden:boolean; add:(asset?:string)=>void; log:(asset:string)=>void; prices:()=>void;
+  book:Book; market:Market; hidden:boolean; add:(asset?:string)=>void; sell:()=>void; log:(asset:string)=>void; prices:()=>void;
 };
 const labels = {asset:"Asset",weight:"Weight",trend:"Trend",quote:"Last price",change:"Change",value:"Market value"};
 type SortKey = Exclude<keyof typeof labels,"trend">;
@@ -33,8 +33,10 @@ function Token({symbol}:{symbol:string}) {
   </span>;
 }
 
-export function PortfolioTable({book,market,hidden,add,prices,log}:Props) {
-  const {positions,value,cost,profit,cash,fees} = book;
+export function PortfolioTable({book,market,hidden,add,sell,prices,log}:Props) {
+  const {positions,value,cost,profit,cash,fees,realised,bought} = book;
+  const closed = !positions.length && book.sales.size > 0;
+  const total = closed ? realised : profit===null ? null : profit + realised;
   const [period,setPeriod] = useState<Period>("1M");
   const [sort,setSort] = useState<{key:SortKey;asc:boolean}>({key:"value",asc:false});
   const [expanded,expand] = useState("");
@@ -61,16 +63,20 @@ export function PortfolioTable({book,market,hidden,add,prices,log}:Props) {
     <header>
       <h2>Spot portfolio</h2>
       {!hidden && <MarketSource market={market}/>}
+      <button className="secondary-button" disabled={hidden || !bought} onClick={sell}
+        title={hidden ? "Reveal amounts to record a sale" : !bought ? "Record a buy with units first" : "Record a completed sale"}>Record sell</button>
       <button className="primary-button" onClick={()=>add()}><Plus size={15}/>Record buy</button>
     </header>
     <dl className="position-summary">
-      <div><dt>Market value · USD</dt><dd>{show(value===null ? "—" : usd(value))}</dd>
+      <div><dt>Market value · USD</dt><dd>{show(closed ? usd(0) : value===null ? "—" : usd(value))}</dd>
         <small>{move===null || hidden ? "Tracked units only" : signed(move)+" · 24h"}</small></div>
-      <div><dt>Unrealised P/L</dt><dd className={tones(profit,hidden)}>{show(profit===null?"—":signed(profit))}</dd>
+      <div><dt>Unrealised P/L</dt><dd className={tones(profit,hidden)}>{show(closed ? usd(0) : profit===null?"—":signed(profit))}</dd>
         <small>Cost {show(usd(cost))} incl. fees</small></div>
-      <div><dt>Total return</dt><dd className={tones(profit,hidden)}>{show(profit===null ? "—" :
-        (profit>0?"+":"")+percent(profit/cost))}</dd>
-        <small>{show(usd(fees))} in fees</small></div>
+      <div><dt>Realised P/L</dt><dd className={tones(realised,hidden)}>{show(signed(realised))}</dd>
+        <small>All sales · USD</small></div>
+      <div><dt>Total return</dt><dd className={tones(total,hidden)}>{show(total===null || !bought ? "—" :
+        (total>0?"+":"")+percent(total/bought))}</dd>
+        <small>On {show(usd(bought))} invested</small></div>
     </dl>
     <header className="position-tools">
       <h3>Your holdings</h3>
@@ -79,8 +85,8 @@ export function PortfolioTable({book,market,hidden,add,prices,log}:Props) {
         <button aria-pressed={table} onClick={()=>setTable(true)}>Table</button>
       </div>}
     </header>
-    {!rows.length ? <div className="spot-empty"><b>Start with a purchase</b>
-      <p>Record the units you bought to see their value and unrealised P/L.</p></div>
+    {!rows.length ? <div className="spot-empty"><b>{closed ? "All positions closed" : "Start with a purchase"}</b>
+      <p>{closed ? "No open positions. Your sales remain in the trade log." : "Record the units you bought to see their value and unrealised P/L."}</p></div>
       : !table ? rows.map(p=><div className="spot-row" key={p.asset}>
         <Token symbol={p.coin ?? p.asset}/>
         <div><b>{p.coin ? coinNames[p.coin] : p.asset}</b>
@@ -128,7 +134,7 @@ export function PortfolioTable({book,market,hidden,add,prices,log}:Props) {
       </div>
     </>}
     <footer>
-      <span>Cash invested · {show(cash.map(c=>money(c.amount,c.currency)).join(" · ") || "—")}</span>
+      <span>Remaining cost · {show(cash.map(c=>money(c.amount,c.currency)).join(" · ") || "—")} · {show(usd(fees))} in open fees</span>
       <button onClick={prices}>Manual prices</button>
     </footer>
     <header className="position-tools">

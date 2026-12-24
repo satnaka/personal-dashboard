@@ -44,6 +44,7 @@ export function PaySummary({ selected, salary, shifts, setSalary, onClose, book,
                 (payment.date > book.today ? "Scheduled " : "Received ") + payment.date : "Not recorded"}</small></dt>
                 <dd>{money(sar.paid)}</dd></div>
               {sar.moneyIn > 0 && <div><dt>Other money in</dt><dd>+ {money(sar.moneyIn)}</dd></div>}
+              {sar.saleIncome > 0 && <div><dt>Spot sales</dt><dd>+ {money(sar.saleIncome)}</dd></div>}
               <div><dt>Transfers &amp; fees</dt><dd>− {money(sar.sent + sar.fees)}</dd></div>
               <div><dt>SAR expenses</dt><dd>− {money(sar.spent - sar.invested)}</dd></div>
               {sar.invested > 0 && <div><dt>Investments</dt><dd>− {money(sar.invested)}</dd></div>}

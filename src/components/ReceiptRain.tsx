@@ -14,12 +14,12 @@ export function ReceiptRain({entry,hidden,today}: {entry:LedgerEntry;hidden:bool
   if (!("date" in entry)) return null;
   const amount = (n:number,c:Currency) => hidden ? c+" ••••" : money(n,c);
   const transfer = entry.kind === "transfer";
-  const incoming = entry.kind === "credit" || entry.kind === "salary" || (entry.kind === "adjustment" && entry.amount>0);
+  const incoming = entry.kind === "sale" || entry.kind === "credit" || entry.kind === "salary" || (entry.kind === "adjustment" && entry.amount>0);
   const future = entry.date > today;
   const Icon = future ? CalendarClock : transfer ? ArrowRightLeft : incoming ? ArrowDownLeft : ArrowUpRight;
   const text = transfer ? "−"+amount(entry.amount+entry.fee,"SAR")+"  →  +"+amount(entry.received,entry.destination)
     : (incoming ? "+" : "−")+amount(Math.abs(entry.amount),entry.currency);
-  const asset = entry.kind === "expense" ? entry.investment?.asset : "";
+  const asset = entry.kind === "expense" || entry.kind === "sale" ? entry.investment?.asset : "";
   const coins:Record<string,string> = {BTC:"₿",BITCOIN:"₿",ETH:"♦",ETHEREUM:"♦",XRP:"X"};
   const coin = asset && Object.hasOwnProperty.call(coins,asset) ? coins[asset] : null;
   const icons = entry.kind === "expense" ? motifs[entry.category] :

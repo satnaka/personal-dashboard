@@ -133,6 +133,7 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
                   <div><span>Transfers &amp; fees</span><b>− {show(active.sent + active.fees)}</b></div>
                 </> : <div><span>Transfers received</span><b>+ {show(active.received)}</b></div>}
                 {active.moneyIn > 0 && <div><span>Other money in</span><b>+ {show(active.moneyIn)}</b></div>}
+                {active.saleIncome > 0 && <div><button onClick={() => setPortfolio("")}>Spot sales</button><b>+ {show(active.saleIncome)}</b></div>}
                 <div><span>Monthly expenses</span><b>− {show(active.spent - active.invested)}</b></div>
                 {active.invested > 0 && <div><button onClick={() => setPortfolio("")}>Investments</button><b>− {show(active.invested)}</b></div>}
                 {investment?.value != null && <>
@@ -168,7 +169,7 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
               clearDay={() => select({ currency })} add={add}
               edit={original => original.kind === "adjustment" ? setAccountMode(original) :
                 original.kind === "salary" ? onSalary(original.workMonth) :
-                original.kind === "expense" && original.investment ? setPortfolio(original.id) : setEditor({ kind: original.kind, original })} />
+                original.kind === "sale" || (original.kind === "expense" && original.investment) ? setPortfolio(original.id) : setEditor({ kind: original.kind, original })} />
           </div>
         </>}
         {opening && <OpeningEditor book={book} currency={currency} onClose={() => setOpening(false)} />}

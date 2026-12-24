@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CURRENCIES, calendarTotals, statements, type Change, type Expense, type Ledger, type LedgerEntry, type SalaryPayment, type OpeningBalance } from "./expenses";
+import { CURRENCIES, calendarTotals, statements, type Change, type Trade, type Ledger, type LedgerEntry, type SalaryPayment, type OpeningBalance } from "./expenses";
 
 async function request<T>(username: string, month: string, change?: Change): Promise<T> {
   const res = await fetch("/api/expenses?month=" + month, {
@@ -64,7 +64,7 @@ export function useExpenses(username: string, month: string, today: string) {
           return { ...current, funds, order };
         }
         const entries = current.entries.filter(entry => entry.id !== id);
-        if (saved?.kind === "expense" || saved?.kind === "transfer" || saved?.kind === "credit") {
+        if (saved?.kind === "expense" || saved?.kind === "sale" || saved?.kind === "transfer" || saved?.kind === "credit") {
           const index = current.entries.findIndex(entry => entry.id === id);
           entries.splice(Math.max(0, index), 0, saved);
         }
@@ -97,7 +97,7 @@ export function useExpenses(username: string, month: string, today: string) {
   }
   const days = useMemo(() => calendarTotals(data?.visible ?
     data.entries.filter(e => !data.view || data.view.currencies.includes(e.currency)) : [], month), [data, month]);
-  const investments = useMemo(() => (data?.entries ?? []).filter((e): e is Expense => e.kind === "expense" && !!e.investment)
+  const investments = useMemo(() => (data?.entries ?? []).filter((e): e is Trade => e.kind === "sale" || e.kind === "expense" && !!e.investment)
     .sort((a,b) => b.date.localeCompare(a.date)), [data]);
   return { accounts, days, sar: accounts[0], payments, openings, today, month, ready: !!data, visible: !!data?.visible,
     error, busy, toggle, reload, commit, investments, settings:data?.settings, investmentsEnabled:data?.investmentsEnabled === true,

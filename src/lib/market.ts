@@ -1,4 +1,5 @@
-import { CURRENCIES, type Currency, type Expense } from "./expenses";
+import { CURRENCIES, type Currency, type Trade } from "./expenses";
+import { replayTrades, unitText } from "./trades";
 import { COINS, type Coin } from "./investment";
 
 export const ids = { BTC:"bitcoin", ETH:"ethereum", XRP:"ripple" };
@@ -37,15 +38,18 @@ export function readQuotes(input:unknown, now:number): Quotes {
   return quotes;
 }
 
-export function accountInvestment(entries: Expense[], currency: Currency, today: string, market: Market) {
+export function accountInvestment(entries: Trade[], currency: Currency, today: string, market: Market) {
   let excluded = 0;
   const lots = new Map<Coin,number>();
   for (const entry of entries) {
     if (entry.currency !== currency || entry.date > today || !entry.investment) continue;
-    const {asset,fill} = entry.investment;
-    const coin = coinFor(asset);
-    if (!coin || !fill) { excluded++; continue; }
-    lots.set(coin, (lots.get(coin) ?? 0) + Number(fill.units));
+    if (!entry.investment.fill) excluded++;
+  }
+  for (const p of replayTrades(entries,today).lots.values()) {
+    if (p.currency !== currency || !p.units) continue;
+    const coin = coinFor(p.asset);
+    if (!coin) { excluded += p.count; continue; }
+    lots.set(coin, Number(unitText(p.units)));
   }
 
   const empty = {value:null, change:null, since:"", excluded, tracked:lots.size > 0};

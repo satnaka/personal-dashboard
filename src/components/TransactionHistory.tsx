@@ -32,6 +32,7 @@ function category({entry, value}: StatementRow) {
   if (entry.kind === "adjustment") return "Manual correction";
   if (entry.kind === "expense" && entry.investment) return "Investment · " + entry.investment.asset;
   if (entry.kind === "salary") return "Work month · " + periodName(entry.workMonth);
+  if (entry.kind === "sale") return "Spot sale · " + entry.investment.asset;
   if (entry.kind === "credit") return entry.source === entry.title ? "Money in" : entry.source;
   if (entry.kind === "expense") return entry.category + (entry.monthly ? " · Monthly" : "");
   return value > 0 ? "From SAR" : "To " + entry.destination;
@@ -113,12 +114,12 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add, 
             {rows.map(row => {
               const {entry, value} = row;
               const Icon = entry.kind === "salary" || entry.kind === "adjustment" ? Banknote : entry.kind === "transfer" ?
-                value > 0 ? ArrowDownLeft : ArrowUpRight : entry.kind === "credit" ? ArrowDownLeft : icons[entry.category];
+                value > 0 ? ArrowDownLeft : ArrowUpRight : entry.kind === "credit" || entry.kind === "sale" ? ArrowDownLeft : icons[entry.category];
               return (
                 <div key={entry.id} className="transaction-actions">
                 <button onClick={() => edit(entry)} className="transaction-row" data-credit={value > 0}>
                   <i><Icon size={18} /></i>
-                  <span><b>{(entry.kind === "salary" || entry.kind === "credit") && date <= book.today && <span className="entry-in">IN </span>}
+                  <span><b>{(entry.kind === "salary" || entry.kind === "credit" || entry.kind === "sale") && date <= book.today && <span className="entry-in">IN </span>}
                     {entry.kind === "adjustment" ? "Balance adjustment" : entry.kind === "salary" ? "Salary" : entry.title}</b>
                     <small>{category(row)}{"method" in entry && " · " + entry.method}</small></span>
                   <span className="statement-amount">

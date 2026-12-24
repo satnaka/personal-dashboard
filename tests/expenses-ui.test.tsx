@@ -116,6 +116,44 @@ it("recognises investment expenses, opens the matched purchase, and reverses a d
   expect(screen.getByRole("button",{name:"SAR expenses"})).toHaveTextContent("0.00");
 },20000);
 
+it("sells only the original account, shows net IN once, then restores units on deletion",async()=>{
+  book.investmentsEnabled=true;
+  book.entries = [{kind:"expense",category:"Investment",id:"held",date:"2020-01-01",title:"Initial BTC",
+    currency:"MYR",amount:40800,investment:{asset:"BTC",fill:{units:"1",price:"100",fee:"2",fx:"4"}},
+    revision:1,monthly:false,until:"",method:"Bank",reference:"",notes:""}];
+  click("Expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Refresh expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Investments");
+  click("Record sell");
+  expect(screen.getByLabelText("Original account")).toHaveValue("MYR");
+  fill("Units sold","1.000000000001");
+  fill("Sale price per unit (USD)","130");
+  fill("Sale fee (USD)","3");
+  fill("MYR per USD","4");
+  expect(screen.getByRole("button",{name:"Save sale"})).toBeDisabled();
+  click("Sell all");
+  expect(screen.getByRole("dialog")).toHaveTextContent("MYR 100.00");
+  expect(screen.getByRole("dialog")).toHaveTextContent("MYR 508.00");
+  click("Save sale");
+  await screen.findByText("All positions closed");
+  expect(screen.getByRole("status")).toHaveTextContent("Money in+MYR 508.00");
+  expect(screen.getByRole("region",{name:"Spot portfolio"})).toHaveTextContent("+$25.00");
+  click("Expenses");
+  click("MYR expenses");
+  click("IN");
+  expect(screen.getByRole("button",{name:"MYR expenses"})).toHaveTextContent("100.00");
+  fireEvent.click(screen.getByText("BTC sale"));
+  click("Edit");
+  click("Delete");
+  click("Confirm delete");
+  await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("1 BTC ·", {exact:false})).toBeInTheDocument();
+  click("Expenses");
+  expect(screen.getByRole("button",{name:"MYR expenses"})).toHaveTextContent("-408.00");
+},30000);
+
 it("adds manual money in for any user, edits the source, and reverses only that deposit",async()=>{
   click("Expenses");
   await screen.findByRole("button",{name:"SAR expenses"});

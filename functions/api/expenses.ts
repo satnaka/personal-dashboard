@@ -1,16 +1,36 @@
-import { getAuthenticatedUser, jsonResponse, type FunctionContext } from "../_shared";
+import { getAuthenticatedUser, jsonResponse, type DashboardDatabase, type FunctionContext } from "../_shared";
 import { validSettings, type InvestmentSettings } from "../../src/lib/investment";
 import {
   lastMonth, offsetMonth, validEntry, validFunding, validIdentity, validMonth, validView, type AccountView,
-  type Balances, type Change, type Funding, type Transaction
+  type Balances, type Change, type Funding, type Trade, type Transaction
 } from "../../src/lib/expenses";
+
+import { replayTrades, replaceTrade } from "../../src/lib/trades";
+
+// Check inventory with exact decimal units in shared code. The same snapshot
+// is compared INSIDE the single write, so two tabs cannot spend the same units.
+const snapshotSQL = `SELECT json_group_array(payload) AS snapshot FROM (
+  SELECT payload FROM expense_entries WHERE user_id=?1 AND first_month='0000-01'
+    AND json_type(payload, '$.investment')='object' ORDER BY rowid DESC
+)`;
+async function tradeGuard(db:DashboardDatabase, userId:number, id:string, next?:Trade) {
+  const row = await db.prepare(snapshotSQL).bind(userId).first<{snapshot:string}>();
+  if (!row) return conflict();
+  const trades = (JSON.parse(row.snapshot) as string[]).map(value=>JSON.parse(value) as Trade);
+  const checked = replayTrades(replaceTrade(trades,id,next));
+  if (checked.invalid) return jsonResponse({
+    error:"Not enough "+checked.invalid.investment.asset+" units in "+checked.invalid.currency+
+      " for the sale on "+checked.invalid.date+". Check the purchases and sale dates."
+  },409);
+  return row.snapshot;
+}
 
 // Compress closed periods into three carry amounts. No notes or merchant data
 // from old transactions need to cross the network to show a current balance.
 const archiveSQL = `
   WITH closed AS (
     SELECT json_extract(payload, '$.currency') AS currency,
-           CASE WHEN json_extract(payload, '$.kind') = 'credit'
+           CASE WHEN json_extract(payload, '$.kind') IN ('credit','sale')
                 THEN json_extract(payload, '$.amount') ELSE -json_extract(payload, '$.amount') END AS signed_amount,
            CASE WHEN json_extract(payload, '$.kind') = 'transfer'
                 THEN json_extract(payload, '$.fee') ELSE 0 END AS fee,
@@ -65,7 +85,7 @@ export async function onRequest({ request, env }: FunctionContext) {
         if (investor) settings = value;
       }
       else if (validEntry(value)) {
-        if (value.kind !== "expense" || !value.investment || investor) {
+        if (investor || (value.kind !== "sale" && (value.kind !== "expense" || !value.investment))) {
           entries.push(value);
           order.push(value.id);
         }
@@ -99,33 +119,41 @@ export async function onRequest({ request, env }: FunctionContext) {
     return jsonResponse({ visible: change.visible });
   }
   if (change?.action === "remove" && validIdentity(change.id, change.revision)) {
+    const guard = investor && !change.id.includes(":") ? await tradeGuard(db,user.id,change.id) : null;
+    if (guard instanceof Response) return guard;
     const removed = await db.prepare(
-      "DELETE FROM expense_entries WHERE user_id = ?1 AND id = ?2 AND revision = ?3 RETURNING id"
-    ).bind(user.id, change.id, change.revision).first();
+      "DELETE FROM expense_entries WHERE user_id = ?1 AND id = ?2 AND revision = ?3 " +
+      `AND (?4 IS NULL OR (${snapshotSQL}) = ?4) RETURNING id`
+    ).bind(user.id, change.id, change.revision,guard).first();
     return removed ? jsonResponse({ removed: change.id }) : conflict();
   }
   if (change?.action !== "save") return invalid();
   if (!investor && change.entry && typeof change.entry === "object" &&
-    (change.entry.kind === "investment-settings" || "investment" in change.entry ||
+    (change.entry.kind === "investment-settings" || change.entry.kind === "sale" || "investment" in change.entry ||
       (change.entry.kind === "currency-settings" && change.entry.includeInvestments) ||
       ("category" in change.entry && change.entry.category === "Investment"))) return locked();
-  // Index funding, portfolio settings and individual buys across all windows.
-  // The expense date still drives the only posting; archiveSQL never counts it too.
+  // Index funding, portfolio settings and individual trades across all windows.
+  // The transaction date drives the only posting; archiveSQL never counts it too.
   let first = "0000-01", last = "9999-12";
   if (validEntry(change.entry)) {
-    if (change.entry.kind !== "expense" || !change.entry.investment) {
+    if (change.entry.kind !== "sale" && (change.entry.kind !== "expense" || !change.entry.investment)) {
       first = change.entry.date.slice(0, 7);
       last = lastMonth(change.entry);
     }
   } else if (!validFunding(change.entry) && !validSettings(change.entry) && !validView(change.entry)) return invalid();
   const entry = change.entry;
+  const trade = entry.kind==="sale" || (entry.kind==="expense" && entry.investment) ? entry : undefined;
+  const guard = investor && (trade || (entry.revision > 0 && !entry.id.includes(":")))
+    ? await tradeGuard(db,user.id,entry.id,trade) : null;
+  if (guard instanceof Response) return guard;
+  const unchanged = `(?7 IS NULL OR (${snapshotSQL}) = ?7)`;
   const next = { ...entry, revision: entry.revision + 1 };
   const sql = entry.revision === 0
     ? "INSERT INTO expense_entries(user_id, id, first_month, last_month, payload, revision) " +
-      "VALUES (?1, ?2, ?3, ?4, ?5, ?6 + 1) ON CONFLICT(user_id, id) DO NOTHING RETURNING id"
+      `SELECT ?1, ?2, ?3, ?4, ?5, ?6 + 1 WHERE ${unchanged} ON CONFLICT(user_id, id) DO NOTHING RETURNING id`
     : "UPDATE expense_entries SET first_month = ?3, last_month = ?4, payload = ?5, revision = ?6 + 1 " +
-      "WHERE user_id = ?1 AND id = ?2 AND revision = ?6 RETURNING id";
+      `WHERE user_id = ?1 AND id = ?2 AND revision = ?6 AND ${unchanged} RETURNING id`;
   const saved = await db.prepare(sql).bind(user.id, entry.id, first, last,
-    JSON.stringify(next), entry.revision).first();
+    JSON.stringify(next), entry.revision,guard).first();
   return saved ? jsonResponse({ entry: next }) : conflict();
 }

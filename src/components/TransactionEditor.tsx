@@ -10,8 +10,8 @@ import { purchaseDebit } from "../lib/investment";
 import { inferInvestment, InvestmentFields } from "./InvestmentFields";
 
 export interface EditorState {
-  kind: Transaction["kind"];
-  original?: Transaction;
+  kind: Exclude<Transaction["kind"], "sale">;
+  original?: Exclude<Transaction, {kind:"sale"}>;
   purchase?: boolean;
   initialAsset?: string;
 }

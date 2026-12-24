@@ -46,6 +46,35 @@ function request(id: number, change?: object, month = "2026-03", owner = id === 
 }
 
 describe("authenticated expense records", () => {
+  it("guards inventory across concurrent sales, historical edits, and deleting a linked buy",async()=>{
+    db.exec("UPDATE users SET username='wmanwar' WHERE id=1");
+    const owner = (change?:object)=>request(1,change,"2026-03","wmanwar");
+    const save = (entry:object)=>owner({action:"save",entry});
+    const fill = {price:"100",units:"1",fee:"1",fx:"4"};
+    const buy = {...entry,id:"buy",category:"Investment",investment:{asset:"ETH",fill},amount:40400,monthly:false};
+    const sale = {id:"s1",kind:"sale",title:"ETH sale",revision:0,date:buy.date,method:"Bank",notes:"",reference:"",
+      amount:47600,currency:"MYR",investment:{asset:"ETH",fill:{...fill,price:"200",units:"0.6"}}};
+    expect((await request(2,{action:"save",entry:sale})).status).toBe(403);
+    expect((await save(sale)).status).toBe(409);
+    expect((await save(buy)).status).toBe(200);
+    expect((await save({...sale,currency:"SAR"})).status).toBe(409);
+    expect((await save({...sale,date:"2026-03-21"})).status).toBe(409);
+    expect((await save({...sale,amount:80000})).status).toBe(400);
+    const responses = await Promise.all([save(sale),save({...sale,id:"s2"})]);
+    expect(responses.map(r=>r.status).sort()).toEqual([200,409]);
+    const saved = (await responses.find(r=>r.ok)!.json()).entry;
+    const removeBuy = {action:"remove",id:"buy",revision:1};
+    expect((await owner(removeBuy)).status).toBe(409);
+    expect((await save({...buy,revision:1,date:"2026-03-25"})).status).toBe(409);
+    expect((await save({...buy,revision:1,currency:"PHP"})).status).toBe(409);
+    expect((await save({...saved,amount:39600,investment:{asset:"ETH",fill:{...fill,price:"200",units:"0.5"}}})).status).toBe(200);
+    const later = await (await request(1,undefined,"2028-01","wmanwar")).json();
+    expect(later.entries).toHaveLength(2);
+    expect(later.archived).toBeUndefined();
+    expect((await owner({action:"remove",id:saved.id,revision:1})).status).toBe(409);
+    expect((await owner({action:"remove",id:saved.id,revision:2})).status).toBe(200);
+    expect((await owner(removeBuy)).status).toBe(200);
+  });
   it("carries private money in forward as a credit, including after editing and deleting archived records",async()=>{
     const credit = {kind:"credit",source:"Money borrowed",date:"2026-03-20",id:"borrowed",currency:"PHP",
       amount:350050,method:"Bank",title:"Friend",reference:"",notes:"",revision:0};

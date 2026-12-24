@@ -31,7 +31,7 @@ it("separates spot market movement from personal P/L and preserves masking, sort
     title:asset,amount:20400,date:"2026-01-01",method:"Bank",reference:"",notes:"",monthly:false,until:"",currency:"MYR",
     investment:{asset,fill:{units:"1",price:"50",fee:"1",fx:"4"}}}));
   const book = holdings(buys,settings,"2026-12-24",quotes);
-  const props = {book,market:{...initialMarket,quotes},prices:vi.fn(),add:vi.fn(),log:vi.fn(),hidden:false};
+  const props = {book,market:{...initialMarket,quotes},prices:vi.fn(),add:vi.fn(),sell:vi.fn(),log:vi.fn(),hidden:false};
   const {rerender} = render(<PortfolioTable {...props}/>);
   const spot = screen.getByRole("region",{name:"Spot portfolio"});
   expect(spot).toHaveTextContent("+$148.00");
