@@ -1,13 +1,16 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Eye, EyeOff, Plus, RotateCw, Wallet } from "lucide-react";
 import { monthLabel, moveDate } from "../lib/calendar";
 import { parseDateKey, toDateKey } from "../lib/duty";
-import { money, offsetMonth, type Currency, type Transaction } from "../lib/expenses";
+import { money, offsetMonth, type Adjustment, type Currency, type Transaction } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
 import { CurrencyAccounts, masked, SpendingChart } from "./ExpenseOverview";
 import { TransactionHistory } from "./TransactionHistory";
 import { TransactionEditor, type EditorState } from "./TransactionEditor";
 import { OpeningEditor, periodName } from "./SalaryHistory";
+import { InvestmentDashboard } from "./InvestmentDashboard";
+import { LockKeyhole, TrendingUp, SlidersHorizontal } from "lucide-react";
+import { AccountEditor } from "./AccountEditor";
 
 export interface ExpenseSelection { currency: Currency; day?: string }
 
@@ -23,12 +26,16 @@ interface Props {
 }
 
 export function Expenses({ selection, select, selected, setSelected, book, onSalary, onPay, onBack }: Props) {
-  const { currency, day = "" } = selection;
-  const [hidden, setHidden] = useState(false);
+  const currency = book.currencies.includes(selection.currency) ? selection.currency : book.currencies[0];
+  const day = selection.currency === currency ? selection.day ?? "" : "";
+  const [accountMode,setAccountMode] = useState<Adjustment | "balance" | "currencies" | null>(null);
+  const {hidden,setHidden} = book;
   const [editor, setEditor] = useState<EditorState | null>(null);
   const month = toDateKey(selected).slice(0,7);
   const [opening, setOpening] = useState(false);
-  const {accounts} = book;
+  const [portfolio, setPortfolio] = useState<string | null>(null);
+  useLayoutEffect(() => { document.documentElement.scrollTop = 0; }, [portfolio]);
+  const accounts = book.accounts.filter(a=>book.currencies.includes(a.currency));
   const workMonth = offsetMonth(month, -1);
   const payment = book.payments.find(p => p.workMonth === workMonth);
   const period = month.localeCompare(book.today.slice(0, 7));
@@ -48,11 +55,16 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
     changeMonth(date, entry.kind === "transfer" && currency !== "SAR" ? entry.destination : entry.currency);
   }
 
+  if (portfolio !== null && book.investmentsEnabled) return <InvestmentDashboard
+    book={book} currency={currency} focus={portfolio} hidden={hidden} toggle={() => setHidden(!hidden)}
+    back={() => setPortfolio(null)} />;
   return (
     <main className="expenses" data-currency={currency}>
       <div className="expenses-inner">
         <header className="expenses-nav">
           <button className="calendar-return" onClick={onBack}><ArrowLeft size={17} />Calendar</button>
+          <button className="icon" aria-label="Visible currencies" title="Visible currencies"
+            disabled={!book.ready} onClick={()=>setAccountMode("currencies")}><SlidersHorizontal /></button>
           <button className="icon" aria-label="Refresh expenses" title="Refresh expenses"
             disabled={book.busy} onClick={book.reload}><RotateCw /></button>
           <button className="icon" title={maskLabel} aria-label={maskLabel}
@@ -61,6 +73,10 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
         </header>
         <div className="expense-heading">
           <h1>Expenses</h1>
+          <button className="secondary-button portfolio-link" disabled={!book.investmentsEnabled}
+            onClick={() => setPortfolio("")} title={book.investmentsEnabled ? "Investment dashboard" : "Access restricted"}>
+            {book.investmentsEnabled ? <TrendingUp size={16}/> : <LockKeyhole size={14}/>}Investments
+          </button>
           <div className="expense-month">
             <button className="icon" aria-label="Previous month"
               onClick={() => changeMonth(moveDate(selected, "Month", -1))}><ChevronLeft /></button>
@@ -90,19 +106,25 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
                   <button onClick={() => setOpening(true)}>Starting balance</button>
                 </header>
                 <div><span>Opening balance</span><b>{show(active.opening)}</b></div>
+                {active.adjustment !== 0 && <div><span>Balance adjustments</span><b>{show(active.adjustment)}</b></div>}
                 {currency === "SAR" ? <>
                   <div><span>Salary · {periodName(workMonth)}</span>
                     <b>{payment && payment.date > book.today && period <= 0 ? "Scheduled" :
                       payment ? show(active.paid) : "Not recorded"}</b></div>
                   <div><span>Transfers &amp; fees</span><b>− {show(active.sent + active.fees)}</b></div>
                 </> : <div><span>Transfers received</span><b>+ {show(active.received)}</b></div>}
-                <div><span>Monthly expenses</span><b>− {show(active.spent)}</b></div>
+                <div><span>Monthly expenses</span><b>− {show(active.spent - active.invested)}</b></div>
+                {active.invested > 0 && <div><button onClick={() => setPortfolio("")}>Investments</button><b>− {show(active.invested)}</b></div>}
                 <div className="balance-total">
                   <span>{period < 0 ? "Closing balance" : period > 0 ? "Projected balance" : "Available now"}</span>
                   <b>{show(active.balance)}</b>
                 </div>
                 {period === 0 && active.balance !== active.projected &&
                   <div><small>Projected month-end</small><small>{show(active.projected)}</small></div>}
+                <button className="balance-action" onClick={()=>{
+                  if (period !== 0) changeMonth(new Date());
+                  setAccountMode("balance");
+                }}>Set available balance{period !== 0 && " today"}</button>
                 {currency === "SAR" && <button className="secondary-button" onClick={() => onSalary()}>
                   <Wallet size={15} />{payment ? "Salary history" : "Record salary"}
                 </button>}
@@ -116,10 +138,14 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
             </div>
             <TransactionHistory key={currency + month + day} account={active} hidden={hidden} day={day}
               clearDay={() => select({ currency })} add={add}
-              edit={original => original.kind === "salary" ? onSalary(original.workMonth) : setEditor({ kind: original.kind, original })} />
+              edit={original => original.kind === "adjustment" ? setAccountMode(original) :
+                original.kind === "salary" ? onSalary(original.workMonth) :
+                original.kind === "expense" && original.investment ? setPortfolio(original.id) : setEditor({ kind: original.kind, original })} />
           </div>
         </>}
         {opening && <OpeningEditor book={book} currency={currency} onClose={() => setOpening(false)} />}
+        {accountMode && book.ready && <AccountEditor account={active} book={book} mode={accountMode}
+          close={()=>setAccountMode(null)}/>}
         {editor && <TransactionEditor {...editor} date={day || toDateKey(selected)} currency={currency}
           book={book} onClose={() => setEditor(null)} onSaved={saved} />}
       </div>

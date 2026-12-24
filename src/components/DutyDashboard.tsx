@@ -20,6 +20,7 @@ import { ShiftModal } from "./ShiftModal";
 import { ShiftPatternModal } from "./ShiftPatternModal";
 import { PaySummary } from "./PaySummary";
 import { SalaryHistory } from "./SalaryHistory";
+import { ReceiptRain } from "./ReceiptRain";
 import { Expenses, type ExpenseSelection } from "./Expenses";
 import { useExpenses } from "../lib/useExpenses";
 import type { Currency } from "../lib/expenses";
@@ -207,10 +208,13 @@ export function DutyDashboard({
       }} /> :
     overlay?.kind === "pay" && <PaySummary selected={selected} salary={salary} onSalary={onSalary}
       shifts={shifts} setSalary={setSalary} onClose={close} book={book} />;
+  const receipt = book.receipt && <ReceiptRain key={book.receipt.id} entry={book.receipt}
+    hidden={book.hidden} today={book.today} />;
   if (expenses) return <>
     <Expenses selection={expenses} select={setExpenses} selected={selected} setSelected={setSelected} book={book}
       onSalary={onSalary} onPay={() => setOverlay({kind:"pay"})} onBack={() => setExpenses(null)} />
     {payDialog}
+    {receipt}
   </>;
   const viewProps = { selected, now, schedule, onDay, onNew, onEdit, spending };
   const visibilityLabel = (book.visible ? "Hide" : "Show") + " expenses on calendar";
@@ -287,6 +291,7 @@ export function DutyDashboard({
         </footer>
       </main>
       {payDialog}
+      {receipt}
       {overlay?.kind === "pattern" && <ShiftPatternModal onClose={close} onPaste={paste} />}
       {overlay?.kind === "shift" && <ShiftModal date={overlay.date} hour={overlay.hour}
         shift={overlay.shift} onClose={close} onSave={onSave}

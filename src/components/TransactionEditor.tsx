@@ -6,10 +6,13 @@ import {
 } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
 import { Dialog } from "./CalendarParts";
+import { purchaseDebit } from "../lib/investment";
+import { inferInvestment, InvestmentFields } from "./InvestmentFields";
 
 export interface EditorState {
   kind: Transaction["kind"];
   original?: Transaction;
+  purchase?: boolean;
 }
 
 interface Props extends EditorState {
@@ -22,7 +25,7 @@ interface Props extends EditorState {
 
 const decimal = (value?: number) => value == null ? "" : (value / 100).toFixed(2);
 
-export function TransactionEditor({ kind, original, currency, date, book, onClose, onSaved }: Props) {
+export function TransactionEditor({ kind, original, currency, date, book, onClose, onSaved, purchase }: Props) {
   const transfer = kind === "transfer";
   const sent = original?.kind === "transfer" ? original : undefined;
   const expense = original?.kind === "expense" ? original : undefined;
@@ -39,9 +42,17 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
     input: sent?.exchangeRate ?? decimal(sent?.received)
   });
   const [monthly, setMonthly] = useState(expense?.monthly ?? false);
+  const [category, setCategory] = useState<Category>(expense?.category ?? (purchase ? "Investment" : CATEGORIES[0]));
+  const [manualCategory, setManualCategory] = useState(!!original || !!purchase);
+  const [asset, setAsset] = useState(expense?.investment?.asset ?? "");
+  const [details, setDetails] = useState(!!expense?.investment?.fill || !!purchase);
+  const defaultFx = (c: Currency) => c === "MYR" && book.settings?.myrRate ? String(book.settings.myrRate) : "";
+  const [fill, setFill] = useState(expense?.investment?.fill ?? {price:"", units:"", fee:"", fx:defaultFx(unit)});
+  const investing = !transfer && category === "Investment" && book.investmentsEnabled;
+  const purchaseFill = investing && details ? {...fill, fee:fill.fee || "0"} : undefined;
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
-  const minor = parseAmount(amount);
+  const minor = purchaseFill ? purchaseDebit(purchaseFill) : parseAmount(amount);
   const cost = parseAmount(fee.trim() || "0");
   const rate = quote.byRate ? quote.input.trim().replace(",", ".").replace(/^\./, "0.") : "";
   const credit = quote.byRate ? convertTransfer(minor ?? 0, rate) : parseAmount(quote.input);
@@ -61,6 +72,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
     if (confirm || book.busy) return;
     const form = new FormData(event.currentTarget);
     const read = (key: string) => String(form.get(key) ?? "").trim();
+    if (purchaseFill && !minor) return setError("Check price, quantity, fee and rate. Use up to 12 decimal places and a debit of at least 0.01.");
     if (transfer && minor && quote.byRate && !credit) {
       setError("Enter a positive rate with up to 8 decimals. The amount received must be between 0.01 and 99,999,999.99 " + to + ".");
       return;
@@ -70,16 +82,18 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
       return;
     }
     const common = {
-      id, revision: original?.revision ?? 0, date: start, title: read("title"), amount: minor,
+      id, revision: original?.revision ?? 0, date: start, title: read("title") || (investing ? asset.trim() : ""), amount: minor,
       method: read("method") as Transaction["method"], reference: read("reference"), notes: read("notes")
     };
     const entry: Transaction = transfer
       ? { ...common, kind: "transfer", currency: "SAR", destination: to, received: credit!, fee: cost!,
           ...(quote.byRate && { exchangeRate: rate }) }
-      : { ...common, kind: "expense", currency: unit, category: read("category") as Category,
+      : { ...common, kind: "expense", currency: unit, category,
+          ...(investing && {investment:{asset:asset.trim(), fill:purchaseFill}}),
           monthly, until: monthly ? read("until") : "" };
     if (!validEntry(entry)) {
-      setError("Check the name and dates, including the last month of a recurring bill.");
+      setError(investing ? "Check the date and asset. Use letters, digits, spaces, dots, dashes or underscores." :
+        "Check the name and dates, including the last month of a recurring bill.");
       return;
     }
     try {
@@ -92,11 +106,12 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
     (expense?.monthly ? "monthly series" : kind);
 
   return (
-    <Dialog title={label} onClose={() => { if (!book.busy) onClose(); }}>
+    <Dialog title={purchase ? (original ? "Edit investment" : "Record investment") : label} onClose={() => { if (!book.busy) onClose(); }}>
       <form className="transaction-form" onSubmit={save}>
         <div className="form-grid">
           <label className="form-field">{transfer ? "Sent (SAR)" : "Amount"}
-            <input required inputMode="decimal" placeholder="0.00" value={amount}
+            <input required inputMode="decimal" placeholder="0.00" readOnly={!!purchaseFill}
+              value={purchaseFill ? decimal(minor ?? undefined) : amount}
               onChange={e => setAmount(e.target.value)} />
           </label>
           {transfer ? (
@@ -105,7 +120,11 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
             </label>
           ) : (
             <label className="form-field">Currency
-              <select value={unit} onChange={e => setUnit(e.target.value as Currency)}>
+              <select value={unit} onChange={e => {
+                const next = e.target.value as Currency;
+                setUnit(next);
+                setFill({...fill,fx:defaultFx(next)});
+              }}>
                 {CURRENCIES.map(c => <option key={c}>{c}</option>)}
               </select>
             </label>
@@ -143,16 +162,25 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
           <small>Fees are not converted. No money will be sent.</small>
         </div>}
         <label className="form-field">{transfer ? "Recipient" : "Name or merchant"}
-          <input name="title" required maxLength={100} defaultValue={original?.title}
-            placeholder={transfer ? "Family, savings account…" : "Lunch, rent, groceries…"} />
+          <input name="title" required={!investing} maxLength={100} defaultValue={original?.title}
+            onChange={e => {
+              if (!book.investmentsEnabled || transfer || manualCategory || monthly) return;
+              const inferred = inferInvestment(e.target.value);
+              setCategory(inferred !== null ? "Investment" : CATEGORIES[0]);
+              if (inferred) setAsset(inferred);
+            }}
+            placeholder={transfer ? "Family, savings account…" : investing ? "Optional label or broker" : "Lunch, rent, groceries…"} />
         </label>
         <div className="form-grid">
           <label className="form-field">{monthly ? "First date" : "Date"}
             <input type="date" min="1000-01-01" max="9999-12-31" required value={start} onChange={e => setStart(e.target.value)} />
           </label>
           {!transfer && <label className="form-field">Category
-            <select name="category" defaultValue={expense?.category}>
-              {CATEGORIES.map(c => <option key={c}>{c}</option>)}
+            <select name="category" value={category} disabled={purchase} onChange={e => {
+              setManualCategory(true);
+              setCategory(e.target.value as Category);
+            }}>
+              {CATEGORIES.map(c => <option key={c} disabled={c === "Investment" && (!book.investmentsEnabled || monthly)}>{c}</option>)}
             </select>
           </label>}
           <label className="form-field">Payment method
@@ -164,7 +192,9 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
             <input name="reference" maxLength={80} placeholder="Optional" defaultValue={original?.reference} />
           </label>
         </div>
-        {!transfer && <>
+        {investing && <InvestmentFields unit={unit} asset={asset} setAsset={a => { setAsset(a); setManualCategory(true); }}
+          details={details} toggle={setDetails} fill={fill} setFill={setFill} />}
+        {!transfer && !investing && <>
           <label className="night-check">
             <input type="checkbox" checked={monthly} onChange={e => setMonthly(e.target.checked)} />
             <strong>Repeat monthly</strong>
@@ -190,7 +220,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
           <button className="secondary-button" type="button" disabled={book.busy}
             onClick={() => confirm ? setConfirm(false) : onClose()}>Cancel</button>
           {!confirm && <button className="primary-button" disabled={book.busy}>
-            {book.busy ? "Saving…" : original ? "Save changes" : "Save " + kind}
+            {book.busy ? "Saving…" : original ? "Save changes" : purchase ? "Save investment" : "Save " + kind}
           </button>}
         </div>
       </form>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, Banknote, Bus, ChevronRight, GraduationCap,
   Heart, House, Plane, Popcorn, Repeat2, Search, ShoppingBag, ShoppingCart, Stethoscope,
-  Utensils, X, Zap
+  TrendingUp, Utensils, X, Zap
 } from "lucide-react";
 import { dateLabel } from "../lib/calendar";
 import { parseDateKey } from "../lib/duty";
@@ -13,7 +13,7 @@ import { masked } from "./ExpenseOverview";
 const icons = {
   "Food & dining": Utensils, Groceries: ShoppingCart, Transport: Bus, Housing: House,
   Utilities: Zap, Shopping: ShoppingBag, Health: Stethoscope, Family: Heart, Subscriptions: Repeat2,
-  Travel: Plane, Leisure: Popcorn, Education: GraduationCap, Other: Banknote
+  Travel: Plane, Leisure: Popcorn, Education: GraduationCap, Investment: TrendingUp, Other: Banknote
 };
 
 interface Props {
@@ -26,6 +26,8 @@ interface Props {
 }
 
 function category({entry, value}: StatementRow) {
+  if (entry.kind === "adjustment") return "Manual correction";
+  if (entry.kind === "expense" && entry.investment) return "Investment · " + entry.investment.asset;
   if (entry.kind === "salary") return "Work month · " + periodName(entry.workMonth);
   if (entry.kind === "expense") return entry.category + (entry.monthly ? " · Monthly" : "");
   return value > 0 ? "From SAR" : "To " + entry.destination;
@@ -43,11 +45,11 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add }
     if (filter === "Expenses" && entry.kind !== "expense") continue;
     if (filter === "Transfers" && entry.kind !== "transfer") continue;
     if (filter === "Monthly" && !(entry.kind === "expense" && entry.monthly)) continue;
-    const details = entry.kind === "salary" ? ["Salary", entry.workMonth] :
+    const details = entry.kind === "adjustment" ? ["Balance adjustment"] : entry.kind === "salary" ? ["Salary", entry.workMonth] :
       [entry.title, entry.method, entry.notes, entry.reference];
     if (term && ![...details, category(row), date]
       .join(" ").toLowerCase().includes(term)) continue;
-    if (!row.scheduled) {
+    if (!row.scheduled && entry.kind !== "adjustment") {
       if (value < 0) outgoing -= value;
       else incoming += value;
     }
@@ -96,13 +98,13 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add }
             </header>
             {rows.map(row => {
               const {entry, value} = row;
-              const Icon = entry.kind === "salary" ? Banknote : entry.kind === "transfer" ?
+              const Icon = entry.kind === "salary" || entry.kind === "adjustment" ? Banknote : entry.kind === "transfer" ?
                 value > 0 ? ArrowDownLeft : ArrowUpRight : icons[entry.category];
               return (
                 <button key={entry.id} onClick={() => edit(entry)} className="transaction-row" data-credit={value > 0}>
                   <i><Icon size={18} /></i>
-                  <span><b>{entry.kind === "salary" ? "Salary" : entry.title}</b>
-                    <small>{category(row)}{entry.kind !== "salary" && " · " + entry.method}</small></span>
+                  <span><b>{entry.kind === "adjustment" ? "Balance adjustment" : entry.kind === "salary" ? "Salary" : entry.title}</b>
+                    <small>{category(row)}{"method" in entry && " · " + entry.method}</small></span>
                   <span className="statement-amount">
                     <strong>{hidden ? masked : (value > 0 ? "+" : "") + amountText(value)}</strong>
                     <small>{row.scheduled ? "Scheduled" : "Bal. " + (hidden ? masked : amountText(row.balance))}</small>

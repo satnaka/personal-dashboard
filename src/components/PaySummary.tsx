@@ -39,11 +39,13 @@ export function PaySummary({ selected, salary, shifts, setSalary, onClose, book,
           {book.ready ? <>
             <dl>
               <div><dt>Opening balance</dt><dd>{money(sar.opening)}</dd></div>
+              {sar.adjustment !== 0 && <div><dt>Balance adjustments</dt><dd>{money(sar.adjustment)}</dd></div>}
               <div><dt>{periodName(workMonth)} pay<small>{payment ?
                 (payment.date > book.today ? "Scheduled " : "Received ") + payment.date : "Not recorded"}</small></dt>
                 <dd>{money(sar.paid)}</dd></div>
               <div><dt>Transfers &amp; fees</dt><dd>− {money(sar.sent + sar.fees)}</dd></div>
-              <div><dt>SAR expenses</dt><dd>− {money(sar.spent)}</dd></div>
+              <div><dt>SAR expenses</dt><dd>− {money(sar.spent - sar.invested)}</dd></div>
+              {sar.invested > 0 && <div><dt>Investments</dt><dd>− {money(sar.invested)}</dd></div>}
             </dl>
             <button type="button" className="secondary-button salary-link" onClick={() => onSalary()}>Salary history</button>
           </> : <small>{book.error || "Loading balances…"}</small>}

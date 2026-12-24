@@ -46,6 +46,36 @@ function request(id: number, change?: object, month = "2026-03", owner = id === 
 }
 
 describe("authenticated expense records", () => {
+  it("allows owner-only buys, revision checks and private plans without double-counting archived costs",async()=>{
+    db.exec("UPDATE users SET username='wmanwar' WHERE id=1");
+    const buy = {...entry,id:"coin",category:"Investment",monthly:false,investment:{asset:"BTC"}};
+    const prefs = {id:"invest:settings",kind:"investment-settings",revision:0,plan:null,quotes:[],myrRate:4};
+    const owner = (change?:object)=>request(1,change,"2027-05","wmanwar");
+    for (const record of [buy,prefs]) {
+      const save = {action:"save",entry:record};
+      expect((await request(2,save)).status).toBe(403);
+      expect((await request(2,save,"2027-05","wmanwar")).status).toBe(409);
+      expect((await owner(save)).status).toBe(200);
+      expect((await owner(save)).status).toBe(409);
+    }
+    expect(await (await owner()).json()).toEqual({investmentsEnabled:true,entries:[{...buy,revision:1}],
+      settings:{...prefs,revision:1},visible:true});
+    expect(await (await request(2)).json()).toEqual({entries:[],visible:true});
+    expect((await owner({action:"save",entry:{...buy,revision:1,monthly:true}})).status).toBe(400);
+  });
+
+  it("persists per-user accounts and dated corrections without mixing them with expenses",async()=>{
+    const view = {id:"view:currencies",kind:"currency-settings",revision:0,currencies:["SAR","PHP"]};
+    const delta = {id:"adjustment:a",kind:"adjustment",revision:0,currency:"PHP",amount:-520,date:"2027-02-05"};
+    const save=(data:object)=>request(2,{action:"save",entry:data});
+    for(const currencies of [[],["GBP"],["SAR","SAR"]]) expect((await save({...view,currencies})).status).toBe(400);
+    expect((await save(view)).status).toBe(200);
+    expect((await save(delta)).status).toBe(200);
+    expect(await (await request(2,undefined,"2028-01")).json()).toMatchObject({
+      view:{...view,revision:1},funds:[{...delta,revision:1}],order:[delta.id]
+    });
+    expect(await (await request(1)).json()).toEqual({entries:[],visible:true});
+  });
   it("requires the right session and validates input", async () => {
     expect((await request(0)).status).toBe(401);
     expect((await request(0, {action:"save", entry})).status).toBe(401);

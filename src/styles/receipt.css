@@ -1,0 +1,43 @@
+.receipt-rain {
+  position:fixed; inset:0; overflow:hidden; z-index:100; pointer-events:none; user-select:none;
+  --flow:var(--danger);
+}
+.receipt-rain[data-flow="in"] { --flow:#098064 }
+.receipt-rain:is([data-flow="later"],[data-flow="transfer"]) { --flow:#457dde }
+[data-theme="dark"] .receipt-rain[data-flow="in"] { --flow:#49dbb4 }
+.receipt-shower span {
+  display:grid; place-items:center; position:absolute; top:-60px; width:1.2em; height:1.2em;
+  animation:coin-drop linear both; filter:drop-shadow(0 2px 2px #17182320); line-height:1;
+}
+.receipt-shower i {
+  display:grid; place-items:center; width:1.18em; height:1.18em; border-radius:50%; font:700 .95em/1 "Segoe UI Symbol",sans-serif;
+  background:#f89c19; color:white; box-shadow:inset 1px 2px 0 #ffce63,0 2px 0 #bf6d00; transform:rotate(12deg);
+}
+.receipt-shower [data-coin="♦"] { background:#687eeb; box-shadow:inset 1px 2px 0 #a9b6ff,0 2px 0 #4354a8 }
+.receipt-shower [data-coin="X"] { background:#26384d; box-shadow:inset 1px 2px 0 #6f91b8,0 2px 0 #13202f }
+.receipt-flash {
+  position:absolute; top:max(18px,env(safe-area-inset-top)); left:50%; display:flex; gap:12px; align-items:center;
+  max-width:90%; width:max-content; background:var(--bg); color:var(--text); border-radius:19px;
+  padding:11px 20px; box-shadow:0 4px 30px #1313242e,0 0 0 1px var(--line);
+  animation:receipt-note 2.85s ease both; font-variant-numeric:tabular-nums; font-size:15px;
+}
+.receipt-flash b { display:block; overflow-wrap:anywhere }
+.receipt-flash svg,.receipt-flash small { color:var(--flow) }
+@keyframes coin-drop {
+  0% { transform:translate3d(0,0,0) rotate(0); opacity:0 }
+  12% { opacity:.98 }
+  76% { opacity:.9 }
+  100% { transform:translate3d(var(--drift),calc(100dvh + 120px),0) rotate(var(--turn)); opacity:0 }
+}
+@keyframes receipt-note {
+  0%,100% { transform:translate(-50%,-12px); opacity:0 }
+  10%,85% { transform:translate(-50%,0); opacity:1 }
+}
+@media (max-width:600px) {
+  .receipt-shower span:nth-child(n+20) { display:none }
+  .receipt-flash { font-size:13px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .receipt-shower { display:none }
+  .receipt-flash { animation:none; transform:translateX(-50%) }
+}

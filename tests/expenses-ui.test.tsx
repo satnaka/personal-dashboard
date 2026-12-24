@@ -17,7 +17,8 @@ beforeEach(() => {
     if (change.action === "visibility") book.visible = change.visible;
     else if (change.action === "save") {
       change.entry.revision++;
-      if (["salary","opening"].includes(change.entry.kind)) {
+      if (change.entry.kind === "currency-settings") book.view = change.entry;
+      else if (["salary","opening","adjustment"].includes(change.entry.kind)) {
         book.funds = [change.entry,...(book.funds ?? []).filter(e => e.id !== change.entry.id)];
       } else book.entries = [change.entry,...book.entries.filter(e => e.id !== change.entry.id)];
     } else {
@@ -38,6 +39,54 @@ afterEach(() => {
 });
 const click = (name:string) => fireEvent.click(screen.getByRole("button",{name}));
 const fill = (label:string | RegExp, value:string) => fireEvent.change(screen.getByLabelText(label),{target:{value}});
+
+it("reconciles current cash and hides an account without exposing owner tools",async()=>{
+  click("Expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  expect(screen.getByRole("button",{name:"Investments"})).toBeDisabled();
+  click("Visible currencies");
+  fireEvent.click(screen.getByLabelText("MYR"));
+  click("Save currencies");
+  await waitFor(()=>expect(screen.queryByRole("button",{name:"MYR expenses"})).toBeNull());
+  click("Set available balance");
+  fill("Available now (SAR)","471.23");
+  click("Save balance");
+  await screen.findByText("Balance adjustment");
+  expect(screen.getByRole("status")).toHaveTextContent("Money in+SAR 471.23");
+  expect(screen.getByRole("button",{name:"SAR expenses"})).toHaveTextContent("471.23");
+  click("Refresh expenses");
+  expect(await screen.findByRole("button",{name:"SAR expenses"})).toHaveTextContent("471.23");
+  expect(screen.queryByRole("button",{name:"MYR expenses"})).toBeNull();
+},20000);
+
+it("recognises investment expenses, opens the matched purchase, and reverses a deleted debit", async()=>{
+  book.investmentsEnabled = true;
+  click("Expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Refresh expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Add expense");
+  fill("Name or merchant","Investment BTC");
+  expect(screen.getByLabelText("Category")).toHaveValue("Investment");
+  fireEvent.click(screen.getByLabelText("Track units and purchase price"));
+  fill("Quantity","0.01");
+  fill("Unit price (USD)","25000");
+  fill("Fee (USD)","2");
+  fill("SAR per USD","3.75");
+  expect(screen.getByLabelText("Amount")).toHaveValue("945.00");
+  click("Save expense");
+  const transaction = await screen.findByText("Investment BTC");
+  expect(screen.getByRole("status")).toHaveTextContent("Money out−SAR 945.00");
+  expect(document.querySelector('[data-coin="₿"]')).toBeInTheDocument();
+  fireEvent.click(transaction);
+  expect(screen.getByRole("region",{name:"Selected investment"})).toHaveTextContent("SAR 945.00");
+  click("Edit");
+  click("Delete");
+  click("Confirm delete");
+  await screen.findByText("Start with a purchase");
+  click("Expenses");
+  expect(screen.getByRole("button",{name:"SAR expenses"})).toHaveTextContent("0.00");
+},20000);
 
 it("keeps opening balances separate and records the previous month's actual deposit instead of the estimate", async () => {
   click("Expenses");
@@ -106,6 +155,7 @@ it("quotes in the selected currency, preserves the manual rate, and accepts an a
   expect(screen.getByLabelText("Amount received")).toHaveValue("1512.35");
   click("Save transfer");
   await screen.findByText("Home");
+  expect(screen.getByRole("status")).toHaveTextContent("−SAR 105.00 → +PHP 1,512.35");
   expect(book.entries[0]).toMatchObject({destination:"PHP", exchangeRate:"15.12345678",received:151235,fee:500});
   click("PHP expenses");
   fireEvent.click(screen.getByText("Home"));

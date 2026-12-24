@@ -1,6 +1,7 @@
 import { getAuthenticatedUser, jsonResponse, type FunctionContext } from "../_shared";
+import { validSettings, type InvestmentSettings } from "../../src/lib/investment";
 import {
-  lastMonth, offsetMonth, validEntry, validFunding, validIdentity, validMonth,
+  lastMonth, offsetMonth, validEntry, validFunding, validIdentity, validMonth, validView, type AccountView,
   type Balances, type Change, type Funding, type Transaction
 } from "../../src/lib/expenses";
 
@@ -36,6 +37,9 @@ export async function onRequest({ request, env }: FunctionContext) {
     return jsonResponse({ error: "Your account changed. Reload the dashboard." }, 409);
   }
   const db = env.DB;
+  // Use the authenticated identity, never the display name or the client header.
+  const investor = user.username === "wmanwar";
+  const locked = () => jsonResponse({ error: "Investments are not enabled for this account." }, 403);
   if (request.method === "GET") {
     const month = new URL(request.url).searchParams.get("month");
     if (!validMonth(month)) return invalid();
@@ -50,13 +54,30 @@ export async function onRequest({ request, env }: FunctionContext) {
     ]);
     const entries: Transaction[] = [];
     const funds: Funding[] = [];
+    let settings: InvestmentSettings | undefined;
+    let view: AccountView | undefined;
+    const order:string[] = [];
     for (const row of rows.results) {
       const value: unknown = JSON.parse(row.payload);
-      if (validEntry(value)) entries.push(value);
-      else if (validFunding(value)) funds.push(value);
+      if (validView(value)) view = value;
+      else if (validSettings(value)) {
+        if (investor) settings = value;
+      }
+      else if (validEntry(value)) {
+        if (value.kind !== "expense" || !value.investment || investor) {
+          entries.push(value);
+          order.push(value.id);
+        }
+      }
+      else if (validFunding(value)) {
+        funds.push(value);
+        if (value.kind === "adjustment") order.push(value.id);
+      }
       else return jsonResponse({ error: "Unable to read stored transactions." }, 500);
     }
     return jsonResponse({ entries, visible: preference?.show_calendar !== 0,
+      ...(investor && {investmentsEnabled:true, settings}),
+      view, ...(funds.some(f => f.kind === "adjustment") && {order}),
       ...(funds.length && {funds}), ...(archived && {archived}) });
   }
   if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
@@ -83,13 +104,18 @@ export async function onRequest({ request, env }: FunctionContext) {
     return removed ? jsonResponse({ removed: change.id }) : conflict();
   }
   if (change?.action !== "save") return invalid();
-  // Opening balances and pay history must be available in every month.
-  // Their reserved keys enforce one payment per work month per user.
+  if (!investor && change.entry && typeof change.entry === "object" &&
+    (change.entry.kind === "investment-settings" || "investment" in change.entry ||
+      ("category" in change.entry && change.entry.category === "Investment"))) return locked();
+  // Index funding, portfolio settings and individual buys across all windows.
+  // The expense date still drives the only posting; archiveSQL never counts it too.
   let first = "0000-01", last = "9999-12";
   if (validEntry(change.entry)) {
-    first = change.entry.date.slice(0, 7);
-    last = lastMonth(change.entry);
-  } else if (!validFunding(change.entry)) return invalid();
+    if (change.entry.kind !== "expense" || !change.entry.investment) {
+      first = change.entry.date.slice(0, 7);
+      last = lastMonth(change.entry);
+    }
+  } else if (!validFunding(change.entry) && !validSettings(change.entry) && !validView(change.entry)) return invalid();
   const entry = change.entry;
   const next = { ...entry, revision: entry.revision + 1 };
   const sql = entry.revision === 0

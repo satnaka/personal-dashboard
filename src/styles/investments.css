@@ -1,0 +1,101 @@
+.currency-rail { grid-template-columns:repeat(auto-fit,minmax(0,1fr)) }
+.balance-action,.balance-sheet > div button { color:var(--unit); font-size:12px; font-weight:500; text-align:left }
+.balance-action { padding:4px 0 8px; justify-self:end }
+.expense-heading .portfolio-link { font-size:12px; padding-inline:12px }
+.buy-fields { display:grid; gap:14px; border-block:1px solid var(--line); padding:16px 0 }
+.investments { --blue:#2468df; font-size:13px; overflow-wrap:anywhere }
+[data-theme="dark"] .investments { --blue:#88b6ff }
+.investment-heading,.invest-tabs,.investments section header,.path-labels,.path-readout {
+  display:flex; align-items:center; flex-wrap:wrap; gap:10px; justify-content:space-between;
+}
+.investment-heading { padding:25px 0 14px }
+.invest-tabs { gap:26px; justify-content:start; border-bottom:1px solid var(--line); margin-bottom:22px }
+.invest-tabs button { font-weight:500; padding:10px 1px 12px; color:var(--muted); border-bottom:2px solid transparent }
+.invest-tabs button[aria-pressed=true] { border-color:var(--text); color:var(--text) }
+.investments p { color:var(--muted); margin:7px 0 12px; font-size:13px }
+.investments section header > button:not(.secondary-button) { color:var(--blue); font-weight:500; padding:5px 0 }
+.investments section header h2 { margin-right:auto }
+.investment-empty { padding:55px 12px; text-align:center }
+.investment-empty svg { color:var(--blue); margin:0 auto 12px }
+.investments dl { display:grid; gap:12px }
+.investments dt { color:var(--muted); font-size:12px }
+.investments dd { font-weight:500; margin-top:3px }
+.purchase-detail { background:var(--side); padding:16px 20px; border-radius:16px; margin-bottom:20px }
+.purchase-detail dl,.fund-returns { grid-template-columns:repeat(4,minmax(0,1fr)); margin-block:18px }
+.purchase-detail > small { white-space:pre-line }
+.invest-position { display:grid; grid-template-columns:1fr 1.5fr; gap:26px; align-items:center; padding:12px 0 30px }
+.basis strong { display:block; font-weight:600; font-size:clamp(29px,4vw,44px); letter-spacing:-.055em }
+.invest-position dl > div { display:flex; justify-content:space-between; gap:10px; align-items:baseline }
+.invest-position dd { text-align:right; display:flex; flex-wrap:wrap; gap:4px 14px; justify-content:end }
+.invest-position dd span { color:var(--unit) }
+.investments .gain { color:var(--in) }
+.investments .loss { color:var(--danger) }
+.investments [data-hue="0"] { --hue:#df9025 }
+.investments [data-hue="1"] { --hue:#507ded }
+.investments [data-hue="2"] { --hue:#11a584 }
+.investments [data-hue="3"] { --hue:#ac77e0 }
+.investments [data-hue="4"] { --hue:#df5c7f }
+.investments i[data-hue] { display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%; background:var(--hue) }
+.cost-ribbon { display:flex; gap:3px; height:14px; margin:20px 0 7px; border-radius:12px; overflow:hidden }
+.cost-ribbon span { background:var(--hue); min-width:2px }
+.asset-row,.purchase-row { display:grid; gap:13px; align-items:center; padding-block:14px; border-bottom:1px solid var(--line) }
+.asset-row { grid-template-columns:1fr 1fr 1.3fr 1.2fr 1.5fr 1fr }
+.asset-row small,.purchase-row small,.scenario-choice small { display:block; margin:2px 0 }
+.asset-row > :last-child,.purchase-row > :last-child { text-align:right }
+.purchase-list { margin-top:30px }
+.purchase-list select { background:var(--bg); color:inherit; border:1px solid var(--stroke); border-radius:20px; padding:7px 10px }
+.purchase-row { grid-template-columns:1fr 1fr 1fr 1fr; text-align:left; width:100% }
+.purchase-row:hover,.purchase-row[aria-pressed=true] { background:var(--side) }
+.purchase-row[aria-pressed=true] b { color:var(--blue) }
+.scenario-choice { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; margin:21px 0 }
+.scenario-choice button { text-align:left; border-radius:16px; padding:16px 18px; background:var(--side) }
+.scenario-choice button[aria-pressed=true] { background:color-mix(in srgb,var(--blue) 7%,var(--bg)); box-shadow:inset 0 0 0 1.5px var(--blue) }
+.scenario-choice b { display:block; margin:10px 0 3px; font-size:clamp(16px,2vw,23px); letter-spacing:-.045em }
+.fund-returns { padding:5px 0 11px }
+.fund-returns dd { font-size:16px; letter-spacing:-.025em }
+.plan-table { overflow:auto; max-height:390px; margin:14px 0 24px }
+.plan-table table { border-collapse:separate; border-spacing:0; width:100%; white-space:nowrap; text-align:right; font-size:12px }
+.plan-table :is(th,td) { padding:11px 14px; font-weight:500; border-bottom:1px solid var(--line) }
+.plan-table th:first-child { text-align:left; position:sticky; left:0; background:var(--bg); padding-left:0 }
+.plan-table thead th { position:sticky; top:0; z-index:1; color:var(--muted); background:var(--bg) }
+.plan-table thead th:first-child { z-index:2 }
+.path-readout { display:flex; font-size:12px; gap:8px 16px }
+.path-readout b { font-weight:500; font-family:Consolas,monospace }
+.price-paths svg { display:block; width:100%; height:175px; margin:12px 0 }
+.price-paths input { width:100%; margin:0; accent-color:var(--blue) }
+.path-labels { margin:4px 0 12px }
+.scenario details { padding:15px 0; margin:18px 0 0; border-block:1px solid var(--line) }
+.scenario summary { cursor:pointer; font-weight:500 }
+@media (max-width:960px) {
+  .expense-heading { flex-wrap:wrap }
+  .asset-row { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .asset-row > :last-child { text-align:left }
+  .scenario-choice b { font-size:16px }
+}
+@media (max-width:760px) {
+  .currency-rail button:only-child { flex-basis:100% }
+  .expense-heading .portfolio-link { order:2; margin-left:auto; min-height:33px }
+  .expense-actions { order:3 }
+  .invest-position { grid-template-columns:1fr; gap:12px }
+  .investment-heading h1 { font-size:23px }
+  .investment-heading button { font-size:12px; padding-inline:11px }
+  .investments .purchase-detail dl,.investments .fund-returns,.asset-row { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .purchase-detail { padding:14px }
+  .purchase-detail h2 { font-size:15px }
+  .purchase-row { grid-template-columns:1fr 1fr; gap:3px 8px }
+  .purchase-row > :nth-child(2) { display:none }
+  .purchase-row > :nth-child(3) { grid-row:2; font-size:12px; color:var(--muted) }
+  .purchase-row > :last-child { grid-column:2; grid-row:1/3 }
+  .scenario-choice { grid-template-columns:1fr; gap:6px; margin:15px 0 }
+  .scenario-choice button { display:flex; align-items:center; justify-content:space-between; gap:3px 12px; flex-wrap:wrap; padding:11px 12px }
+  .scenario-choice b { font-size:15px; margin:0 }
+  .scenario-choice small { width:100%; margin:0; text-align:right }
+  .path-readout { display:grid }
+  .investments .flow-filters { margin:6px 0 }
+  .fund-returns dd { font-size:14px }
+}
+@media (max-width:515px) {
+  .expense-heading .portfolio-link { order:0 }
+  .expense-heading .expense-month { width:100%; justify-content:space-between; margin:-5px 0 }
+  .expense-heading { padding:12px 0 16px }
+}

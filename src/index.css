@@ -4,6 +4,8 @@
 @import "./styles/calendar.css";
 @import "./styles/dialogs.css";
 @import "./styles/expenses.css";
+@import "./styles/investments.css";
+@import "./styles/receipt.css";
 
 @layer base {
 :root {

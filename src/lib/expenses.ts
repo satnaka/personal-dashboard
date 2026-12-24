@@ -1,9 +1,11 @@
+import { validPurchase, type InvestmentSettings, type Purchase } from "./investment";
+
 export const CURRENCIES = ["SAR", "MYR", "PHP"] as const;
 export type Currency = typeof CURRENCIES[number];
 export type Destination = Exclude<Currency, "SAR">;
 export const CATEGORIES = [
   "Food & dining", "Groceries", "Transport", "Housing", "Utilities", "Shopping",
-  "Health", "Family", "Subscriptions", "Travel", "Leisure", "Education", "Other"
+  "Health", "Family", "Subscriptions", "Travel", "Leisure", "Education", "Investment", "Other"
 ] as const;
 export type Category = typeof CATEGORIES[number];
 export const METHODS = ["Card", "Cash", "Bank", "Wallet", "Other"] as const;
@@ -23,6 +25,7 @@ export interface Expense extends RecordBase {
   kind: "expense";
   currency: Currency;
   category: Category;
+  investment?: Purchase;
   monthly: boolean;
   until: string; // inclusive YYYY-MM, blank for no end
 }
@@ -58,13 +61,34 @@ export interface SalaryPayment extends Fund {
 export interface OpeningBalance extends Fund {
   kind: "opening";
 }
-export type Funding = SalaryPayment | OpeningBalance;
-export type LedgerEntry = Transaction | Funding;
+export interface Adjustment extends Fund {
+  kind: "adjustment";
+  date: string;
+}
+export interface AccountView {
+  id: "view:currencies";
+  kind: "currency-settings";
+  currencies: Currency[];
+  revision: number;
+}
+export function validView(value: unknown): value is AccountView {
+  const v = value as AccountView;
+  return !!v && v.kind === "currency-settings" && v.id === "view:currencies"
+    && Number.isSafeInteger(v.revision) && v.revision >= 0 && Array.isArray(v.currencies)
+    && v.currencies.length > 0 && new Set(v.currencies).size === v.currencies.length
+    && v.currencies.every(c => CURRENCIES.includes(c));
+}
+export type Funding = SalaryPayment | OpeningBalance | Adjustment;
+export type LedgerEntry = Transaction | Funding | InvestmentSettings | AccountView;
 export interface Ledger {
   entries: Transaction[];
   visible: boolean;
   funds?: Funding[];
   archived?: Balances;
+  investmentsEnabled?: boolean;
+  settings?: InvestmentSettings;
+  view?: AccountView;
+  order?: string[];
 }
 
 export type Change =
@@ -118,7 +142,7 @@ function validDate(date: string) {
 }
 
 export function validIdentity(id: unknown, revision: unknown) {
-  return typeof id === "string" && /^(?:[a-zA-Z0-9_-]{1,80}|salary:\d{4}-\d{2}|opening:(?:SAR|MYR|PHP))$/.test(id)
+  return typeof id === "string" && /^(?:[a-zA-Z0-9_-]{1,80}|salary:\d{4}-\d{2}|opening:(?:SAR|MYR|PHP)|adjustment:[a-zA-Z0-9_-]{1,64})$/.test(id)
     && typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0;
 }
 
@@ -139,6 +163,7 @@ export function validEntry(value: unknown): value is Transaction {
       && (e.exchangeRate === undefined || convertTransfer(e.amount, e.exchangeRate) === e.received);
   }
   return e.kind === "expense" && CURRENCIES.includes(e.currency) && CATEGORIES.includes(e.category)
+    && (e.category === "Investment" ? !e.monthly && validPurchase(e.investment, e.amount) : e.investment === undefined)
     && typeof e.monthly === "boolean"
     && (e.until === "" || (e.monthly && validMonth(e.until) && e.until >= e.date.slice(0, 7)));
 }
@@ -147,6 +172,10 @@ export function validFunding(value: unknown): value is Funding {
   if (!value || typeof value !== "object") return false;
   const e = value as Funding;
   if (!validIdentity(e.id, e.revision)) return false;
+  if (e.kind === "adjustment") {
+    return e.id.startsWith("adjustment:") && CURRENCIES.includes(e.currency) && validDate(e.date)
+      && Number.isSafeInteger(e.amount) && e.amount !== 0;
+  }
   if (e.kind === "opening") {
     return CURRENCIES.includes(e.currency) && e.id === "opening:" + e.currency && validAmount(e.amount, 0);
   }
@@ -163,7 +192,7 @@ export function lastMonth(entry: Transaction) {
 // Keep one source row per bill. Clamp from the original day every time so that
 // a bill on Jan 31 falls on Feb 28/29 and then Mar 31, with no date drift.
 export interface Posting {
-  entry: Transaction | SalaryPayment;
+  entry: Transaction | SalaryPayment | Adjustment;
   date: string;
   currency: Currency;
   value: number; // signed in this currency only
@@ -194,7 +223,8 @@ export function account(rows: Posting[], currency: Currency, opening = 0, cutoff
   // D1 returns newest first. Walk forward before the UI sorts or filters,
   // so a search never changes the balance that followed a transaction.
   const items: StatementRow[] = [];
-  let spent = 0, received = 0, sent = 0, fees = 0, paid = 0, projected = opening;
+  let adjustment = 0;
+  let spent = 0, invested = 0, received = 0, sent = 0, fees = 0, paid = 0, projected = opening;
   for (let i = rows.length - 1; i >= 0; i--) {
     const row = rows[i];
     if (row.currency !== currency) continue;
@@ -203,16 +233,20 @@ export function account(rows: Posting[], currency: Currency, opening = 0, cutoff
     projected += value;
     items.push({ ...row, balance: projected, scheduled });
     if (scheduled) continue;
-    if (entry.kind === "salary") paid += value;
-    else if (entry.kind === "expense") spent -= value;
+    if (entry.kind === "adjustment") adjustment += value;
+    else if (entry.kind === "salary") paid += value;
+    else if (entry.kind === "expense") {
+      spent -= value;
+      if (entry.investment) invested -= value;
+    }
     else if (value > 0) received += value;
     else {
       sent += entry.amount;
       fees += entry.fee;
     }
   }
-  const net = paid + received - spent - sent - fees;
-  return { items: items.reverse(), currency, spent, received, sent, fees, paid, net,
+  const net = adjustment + paid + received - spent - sent - fees;
+  return { items: items.reverse(), currency, spent, invested, adjustment, received, sent, fees, paid, net,
     opening, balance: opening + net, projected };
 }
 
@@ -236,13 +270,15 @@ export function statements(ledger: Ledger, month: string, today: string) {
   }
   for (const entry of ledger.funds ?? []) {
     if (entry.kind === "opening") opening[entry.currency] += entry.amount;
-    else if (entry.date.slice(0,7) < month) opening.SAR += entry.amount;
+    else if (entry.date.slice(0,7) < month) opening[entry.currency] += entry.amount;
     else if (entry.date.slice(0,7) === month) {
-      rows.push({entry, currency: "SAR", value: entry.amount, date: entry.date});
+      rows.push({entry, currency: entry.currency, value: entry.amount, date: entry.date});
     }
   }
   // Salary posts before debits on the same date. A future month is a projection.
-  rows.sort((a,b) => b.date.localeCompare(a.date));
+  const order = new Map(ledger.order?.map((id,i) => [id,i]));
+  const rank = (row: Posting) => row.entry.kind === "salary" ? Infinity : order.get(row.entry.id) ?? 0;
+  rows.sort((a,b) => b.date.localeCompare(a.date) || rank(a) - rank(b));
   const cutoff = month === today.slice(0,7) ? today : month + "-31";
   return CURRENCIES.map(unit => account(rows, unit, opening[unit], cutoff));
 }

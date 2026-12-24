@@ -88,6 +88,36 @@ expense-enabled Pages release. The authenticated `/api/expenses` endpoint
 keeps transactions separate from dashboard autosaves and checks revisions
 to prevent overwriting concurrent edits.
 
+## Balances and investments
+
+**Set available balance** reconciles the selected currency to today's cash
+by recording the signed difference as a dated adjustment. It does not
+rewrite opening balances, income or expenses. Open an adjustment to remove
+it. **Visible currencies** in Expenses saves the selected accounts per user,
+including the calendar filter. The controls do not delete hidden entries.
+
+The server enables **Investments** only for the authorised owner, using the
+authenticated session. Other users see a locked tab. Use **Add expense →
+Investment** for a single debit or **Record investment** for a detailed
+purchase. Enter USD unit price, quantity, USD fee and local currency per
+USD. The fee is included once. No order is sent to an exchange. Open an
+investment row to view the original fill, edit or delete it. Amount-only
+records affect cash but not tracked units. Scheduled purchases enter
+holdings on their date. Manual quotes support valuations; they are not a
+live feed.
+
+**Prices & plan** manages private reference prices and optional DCA inputs.
+The 36-month schedule starts January 2027 at t=2. Scenarios assume fixed
+FX and exclude fees, tax and slippage. ASB projections use positive gains
+only, first filling ASB and then ASB 2, subject to the entered limits.
+Simulation settings never create cash entries. The private model parameters
+and workbook are not part of this repository.
+
+New record kinds use the existing per-user D1 table after migration 0004.
+Always load portfolio purchases, dated adjustments and private preferences
+in the active window so the archive does not also count them. Deploy
+frontend and Functions together; older Functions cannot decode newer records.
+
 ## Local development
 
 Use Node.js 24 and pnpm. The auth tests use Node’s built-in SQLite module.
