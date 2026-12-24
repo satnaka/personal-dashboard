@@ -1,258 +1,139 @@
 import { useEffect, useRef, useState } from "react";
-import { Cloud, LoaderCircle } from "lucide-react";
+import { Delete, LoaderCircle, Moon, Sun } from "lucide-react";
 import type { CloudAuthRequest } from "../lib/cloudStorage";
-
-type AccessMode = "login" | "register";
+import type { Theme } from "../lib/dashboardState";
 
 interface CloudAccessProps {
+  theme: Theme;
+  onThemeChange: () => void;
   busy: boolean;
   error: string;
+  onRequestCode: (email: string) => Promise<void>;
   onAuthenticate: (request: CloudAuthRequest) => Promise<void>;
   onModeChange: () => void;
 }
 
+const letters = ["", "", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"];
+
 export function CloudAccess({
-  busy,
-  error,
-  onAuthenticate,
-  onModeChange
+  busy, error, onRequestCode, onAuthenticate, onModeChange, theme, onThemeChange
 }: CloudAccessProps) {
-  const [mode, setMode] = useState<AccessMode>("login");
-  const [loginUsername, setLoginUsername] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [registerUsername, setRegisterUsername] = useState("");
-  const [registerPassword, setRegisterPassword] = useState("");
-  const loginUsernameRef = useRef<HTMLInputElement>(null);
-  const displayNameRef = useRef<HTMLInputElement>(null);
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const disabled = busy || sending;
 
   useEffect(() => {
-    const focusTarget =
-      mode === "login" ? loginUsernameRef.current : displayNameRef.current;
-    focusTarget?.focus({ preventScroll: true });
-  }, [mode]);
+    if (!cooldown) return;
+    const timer = window.setTimeout(() => setCooldown(seconds => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
-  function changeMode(nextMode: AccessMode) {
-    if (busy || nextMode === mode) {
-      return;
-    }
+  useEffect(() => {
+    if (sent && !disabled) input.current?.focus({ preventScroll: true });
+  }, [sent, disabled]);
+
+  function clearErrors() {
+    setNotice("");
     onModeChange();
-    setMode(nextMode);
   }
 
-  async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || !loginUsername.trim() || !loginPassword) {
-      return;
+  async function send() {
+    if (disabled || cooldown) return;
+    setSending(true);
+    clearErrors();
+    try {
+      await onRequestCode(email.trim());
+      setSent(true);
+      setCode("");
+      setCooldown(60);
+    } catch (reason) {
+      setNotice(reason instanceof Error ? reason.message : "Could not request a code. Try again.");
+    } finally {
+      setSending(false);
     }
-    await onAuthenticate({
-      mode: "login",
-      username: loginUsername,
-      password: loginPassword
-    });
   }
 
-  async function handleRegistration(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (
-      busy ||
-      !displayName.trim() ||
-      !registerUsername.trim() ||
-      registerPassword.length < 10
-    ) {
-      return;
+  async function enter(value: string) {
+    if (disabled) return;
+    clearErrors();
+    input.current?.focus({ preventScroll: true });
+    const digits = value.replace(/\D/g, "").slice(0, 6);
+    setCode(digits);
+    if (digits.length === 6) {
+      try {
+        await onAuthenticate({ mode: "verify", email: email.trim(), code: digits });
+      } finally {
+        setCode("");
+      }
     }
-    await onAuthenticate({
-      mode: "register",
-      displayName,
-      username: registerUsername,
-      password: registerPassword
-    });
   }
 
+  const message = notice || error;
   return (
-    <main className="cloud-gate">
-      <section
-        className={`access-shell is-${mode}`}
-        aria-labelledby={`${mode}-title`}
-      >
-        <aside className="access-context">
-          <div className="cloud-gate-brand">
-            <span className="brand-mark">P</span>
-            <strong>PERSONAL DASHBOARD</strong>
-          </div>
-
-          <div className="access-context-copy">
-            <span className="access-kicker">
-              <Cloud size={14} />
-              Cloud account
-            </span>
-            <h1>Duty records follow your account.</h1>
-            <p>
-              Your roster, overtime entries, pay settings, and theme stay together
-              on every device.
-            </p>
-          </div>
-
-          <div className="access-mode-switch" aria-label="Account access" role="tablist">
-            <span className="access-mode-indicator" aria-hidden="true" />
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "login"}
-              onClick={() => changeMode("login")}
-            >
-              Sign in
+    <main className="access">
+      <button className="icon theme-toggle" onClick={onThemeChange}
+        aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}>
+        {theme === "light" ? <Moon /> : <Sun />}
+      </button>
+      <div className="access-panel">
+        <div className="brand">PERSONAL DASHBOARD</div>
+        {!sent ? (
+          <form className="signin" onSubmit={e => { e.preventDefault(); void send(); }}>
+            <h1>Sign in</h1>
+            <p>Enter your registered email to get a one-time code.</p>
+            <label>Email
+              <input type="email" name="email" value={email} maxLength={254} readOnly={sending}
+                onChange={event => setEmail(event.target.value)} autoComplete="email"
+                placeholder="you@example.com" required />
+            </label>
+            {message && <p className="error" role="alert">{message}</p>}
+            <button className="primary-button" disabled={disabled} type="submit">
+              {sending ? "Sending…" : "Send code"}
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "register"}
-              onClick={() => changeMode("register")}
-            >
-              Create account
-            </button>
-          </div>
-
-          <small className="access-storage-note">Private data stored in Cloudflare D1</small>
-        </aside>
-
-        <div className="access-form-viewport">
-          <div className="access-form-track">
-            <section className="access-form-panel" aria-hidden={mode !== "login"}>
-              <header>
-                <span>Account access</span>
-                <h2 id="login-title">Sign in</h2>
-                <p>Continue to your duty calendar.</p>
-              </header>
-              <form onSubmit={handleLogin}>
-                <label>
-                  Username
-                  <input
-                    ref={loginUsernameRef}
-                    name="username"
-                    value={loginUsername}
-                    onChange={(event) => setLoginUsername(event.target.value)}
-                    autoComplete="username"
-                    disabled={busy || mode !== "login"}
-                    required
-                  />
-                </label>
-                <label>
-                  Password
-                  <input
-                    name="password"
-                    type="password"
-                    value={loginPassword}
-                    onChange={(event) => setLoginPassword(event.target.value)}
-                    autoComplete="current-password"
-                    disabled={busy || mode !== "login"}
-                    required
-                  />
-                </label>
-                {mode === "login" && error ? (
-                  <p className="cloud-gate-error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-                <button
-                  type="submit"
-                  disabled={busy || !loginUsername.trim() || !loginPassword}
-                >
-                  {busy && mode === "login" ? (
-                    <LoaderCircle className="is-spinning" size={15} />
-                  ) : null}
-                  {busy && mode === "login" ? "Signing in…" : "Sign in"}
+          </form>
+        ) : (
+          <section className="verify" aria-label="Email verification">
+            <h1>Enter code</h1>
+            <p>Check <strong>{email.trim()}</strong> for a six-digit code.</p>
+            <label className="passcode">
+              <input ref={input} aria-label="One-time code" type="text" name="code"
+                autoComplete="one-time-code" inputMode="none" readOnly={disabled} value={code}
+                onChange={e => void enter(e.target.value)}
+                onPaste={e => { e.preventDefault(); void enter(e.clipboardData.getData("text")); }} />
+              {Array.from({length: 6}, (_, i) => (
+                <i key={i} aria-hidden="true" className={code.length > i ? "filled" : ""} />
+              ))}
+            </label>
+            {message && <p className="error" role="alert">{message}</p>}
+            <div className="keypad" role="group" aria-label="Number pad">
+              {[1,2,3,4,5,6,7,8,9,0].map(n => (
+                <button key={n} aria-label={String(n)} disabled={disabled} onClick={() => void enter(code + n)}>
+                  {n}{n !== 0 && <span aria-hidden="true">{letters[n]}</span>}
                 </button>
-              </form>
-            </section>
-
-            <section className="access-form-panel" aria-hidden={mode !== "register"}>
-              <header>
-                <span>New account</span>
-                <h2 id="register-title">Create account</h2>
-                <p>Start with the default 2026 shift rotation.</p>
-              </header>
-              <form onSubmit={handleRegistration}>
-                <label>
-                  Display name
-                  <input
-                    ref={displayNameRef}
-                    name="name"
-                    value={displayName}
-                    onChange={(event) => setDisplayName(event.target.value)}
-                    autoComplete="name"
-                    maxLength={60}
-                    disabled={busy || mode !== "register"}
-                    required
-                  />
-                </label>
-                <label>
-                  Username
-                  <input
-                    name="username"
-                    value={registerUsername}
-                    onChange={(event) => setRegisterUsername(event.target.value)}
-                    autoComplete="username"
-                    minLength={3}
-                    maxLength={40}
-                    pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,39}"
-                    aria-describedby="username-help"
-                    disabled={busy || mode !== "register"}
-                    required
-                  />
-                  <small id="username-help">3–40 letters, numbers, dots, dashes, or underscores</small>
-                </label>
-                <label>
-                  Password
-                  <input
-                    name="password"
-                    type="password"
-                    value={registerPassword}
-                    onChange={(event) => setRegisterPassword(event.target.value)}
-                    autoComplete="new-password"
-                    minLength={10}
-                    maxLength={128}
-                    aria-describedby="password-help"
-                    disabled={busy || mode !== "register"}
-                    required
-                  />
-                  <small id="password-help">At least 10 characters</small>
-                </label>
-                {mode === "register" && error ? (
-                  <p className="cloud-gate-error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-                <button
-                  type="submit"
-                  disabled={
-                    busy ||
-                    !displayName.trim() ||
-                    !registerUsername.trim() ||
-                    registerPassword.length < 10
-                  }
-                >
-                  {busy && mode === "register" ? (
-                    <LoaderCircle className="is-spinning" size={15} />
-                  ) : null}
-                  {busy && mode === "register" ? "Creating account…" : "Create account"}
-                </button>
-              </form>
-            </section>
-          </div>
-        </div>
-      </section>
+              ))}
+              <button className="backspace" aria-label="Delete digit" disabled={disabled || !code}
+                onClick={() => void enter(code.slice(0,-1))}><Delete size={22} /></button>
+            </div>
+            <div className="code-actions">
+              <button disabled={disabled} onClick={() => {
+                setSent(false); setCode(""); setCooldown(0); clearErrors();
+              }}>Change email</button>
+              <button disabled={disabled || !!cooldown} onClick={send}>
+                {busy ? "Verifying…" : sending ? "Sending…" : cooldown ? "Resend in " + cooldown + "s" : "Resend code"}
+              </button>
+            </div>
+          </section>
+        )}
+      </div>
     </main>
   );
 }
 
 export function CloudLoading() {
-  return (
-    <main className="cloud-loading" aria-live="polite">
-      <span className="brand-mark">P</span>
-      <LoaderCircle className="is-spinning" size={18} />
-      <span>Loading cloud data…</span>
-    </main>
-  );
+  return <main className="loading" aria-label="Loading calendar"><LoaderCircle className="spin" size={22} /></main>;
 }

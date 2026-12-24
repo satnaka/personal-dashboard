@@ -1,35 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   createSessionToken,
-  hashPassword,
   hashSessionToken,
-  isDashboardPayload,
-  isValidPassword,
-  isValidUsername,
-  normalizeUsername,
-  verifyPassword
+  isDashboardPayload
 } from "./_shared";
 
 describe("cloud account security", () => {
-  it("derives password hashes with a salt and verifies the original password", async () => {
-    const credentials = await hashPassword("a-long-test-password");
-
-    await expect(
-      verifyPassword("a-long-test-password", credentials.salt, credentials.hash)
-    ).resolves.toBe(true);
-    await expect(
-      verifyPassword("wrong-password", credentials.salt, credentials.hash)
-    ).resolves.toBe(false);
-  });
-
-  it("normalizes account names and validates account inputs", () => {
-    expect(normalizeUsername("  Wan.Mohd ")).toBe("wan.mohd");
-    expect(isValidUsername("wan.mohd")).toBe(true);
-    expect(isValidUsername("no spaces")).toBe(false);
-    expect(isValidPassword("ten-chars!")).toBe(true);
-    expect(isValidPassword("too-short")).toBe(false);
-  });
-
   it("creates opaque sessions and hashes them before storage", async () => {
     const first = createSessionToken();
     const second = createSessionToken();

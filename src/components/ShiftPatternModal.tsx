@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   CalendarRange,
   Check,
   ClipboardCopy,
   ClipboardPaste,
-  Repeat2,
-  X
+  Repeat2
 } from "lucide-react";
+import { Dialog } from "./CalendarParts";
 import {
   DEFAULT_PATTERN_END,
   DEFAULT_PATTERN_START,
@@ -14,7 +14,6 @@ import {
 } from "../lib/duty";
 
 interface ShiftPatternModalProps {
-  open: boolean;
   onClose: () => void;
   onPaste: (startDate: string, endDate: string) => void;
 }
@@ -40,7 +39,6 @@ const CYCLE_SEGMENTS = [
 ];
 
 export function ShiftPatternModal({
-  open,
   onClose,
   onPaste
 }: ShiftPatternModalProps) {
@@ -48,35 +46,17 @@ export function ShiftPatternModal({
   const [endDate, setEndDate] = useState(DEFAULT_PATTERN_END);
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    setCopied(false);
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, open]);
-
-  if (!open) {
-    return null;
-  }
-
+  const [copyError, setCopyError] = useState(false);
   const invalidRange = !startDate || !endDate || endDate < startDate;
 
   async function copyPattern() {
     try {
       await navigator.clipboard.writeText(COPY_TEXT);
+      setCopied(true);
+      setCopyError(false);
     } catch {
-      // The in-app copy state still confirms the pattern is ready to paste.
+      setCopyError(true);
     }
-    setCopied(true);
   }
 
   function pastePattern(event: React.FormEvent<HTMLFormElement>) {
@@ -87,109 +67,93 @@ export function ShiftPatternModal({
   }
 
   return (
-    <div className="duty-modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        className="pattern-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="pattern-modal-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="pattern-modal-header">
-          <div>
-            <span className="section-kicker">Rotation tools</span>
-            <h2 id="pattern-modal-title">Copy and paste shift pattern</h2>
-          </div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
-        </header>
-
-        <div className="pattern-modal-body">
-          <section className="pattern-cycle-card">
-            <header>
-              <span className="pattern-cycle-icon">
-                <Repeat2 size={16} />
-              </span>
-              <div>
-                <strong>24-day repeating cycle</strong>
-                <small>{SHIFT_PATTERN_TEXT}</small>
+    <Dialog title="Shift pattern" onClose={onClose}>
+      <div className="pattern-modal-body">
+        <section className="pattern-cycle-card">
+          <header>
+            <span className="pattern-cycle-icon">
+              <Repeat2 size={16} />
+            </span>
+            <div>
+              <strong>24-day repeating cycle</strong>
+              <small>{SHIFT_PATTERN_TEXT}</small>
+            </div>
+          </header>
+          <div className="pattern-ribbon" aria-label={SHIFT_PATTERN_TEXT}>
+            {CYCLE_SEGMENTS.map((segment, index) => (
+              <div
+                className="pattern-segment" data-type={segment.type}
+                key={`${segment.label}-${index}`}
+              >
+                <strong>{segment.label}</strong>
+                <span>{segment.days}</span>
               </div>
-            </header>
-            <div className="pattern-ribbon" aria-label={SHIFT_PATTERN_TEXT}>
-              {CYCLE_SEGMENTS.map((segment, index) => (
-                <div
-                  className={`pattern-segment pattern-${segment.type}`}
-                  key={`${segment.label}-${index}`}
-                >
-                  <strong>{segment.label}</strong>
-                  <span>{segment.days}</span>
-                </div>
-              ))}
-            </div>
-            <p>
-              The selected start date is always day 1 of an Early block. The cycle repeats
-              continuously through the end date.
-            </p>
-          </section>
+            ))}
+          </div>
+          <p>
+            Starts with six Early shifts. Pasting replaces scheduled shifts and off days
+            in this range. Overtime and leave entries stay on your calendar.
+          </p>
+        </section>
 
-          <form className="pattern-form" onSubmit={pastePattern}>
-            <div className="pattern-date-grid">
-              <label className="form-field">
-                <span>Paste from</span>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(event) => setStartDate(event.target.value)}
-                  required
-                />
-              </label>
-              <span className="pattern-date-arrow">
-                <CalendarRange size={16} />
-              </span>
-              <label className="form-field">
-                <span>Fill calendar through</span>
-                <input
-                  type="date"
-                  min={startDate}
-                  value={endDate}
-                  onChange={(event) => setEndDate(event.target.value)}
-                  required
-                />
-              </label>
-            </div>
+        <form className="pattern-form" onSubmit={pastePattern}>
+          <div className="pattern-date-grid">
+            <label className="form-field">
+              <span>Paste from</span>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(event) => setStartDate(event.target.value)}
+                required
+              />
+            </label>
+            <span className="pattern-date-arrow">
+              <CalendarRange size={16} />
+            </span>
+            <label className="form-field">
+              <span>Fill calendar through</span>
+              <input
+                type="date"
+                min={startDate}
+                value={endDate}
+                onChange={(event) => setEndDate(event.target.value)}
+                required
+              />
+            </label>
+          </div>
 
-            {invalidRange && (
-              <p className="pattern-error">The end date must be on or after the start date.</p>
-            )}
+          {invalidRange && (
+            <p className="pattern-error">The end date must be on or after the start date.</p>
+          )}
 
-            <div className="pattern-copy-row">
-              <span>
-                <strong>{copied ? "Pattern copied" : "Copy this rotation"}</strong>
-                <small>
-                  {copied
-                    ? "Choose the dates, then paste it onto the calendar."
-                    : "Copies the cycle and shift times to your clipboard."}
-                </small>
-              </span>
-              <button className="secondary-button" type="button" onClick={copyPattern}>
-                {copied ? <Check size={15} /> : <ClipboardCopy size={15} />}
-                {copied ? "Copied" : "Copy pattern"}
-              </button>
-            </div>
+          <div className="pattern-copy-row">
+            <span>
+              <strong>{copied ? "Pattern copied" : "Copy this rotation"}</strong>
+              <small>
+                {copied
+                  ? "Choose the dates, then paste it onto the calendar."
+                  : "Copies the cycle and shift times to your clipboard."}
+              </small>
+            </span>
+            <button className="secondary-button" type="button" onClick={copyPattern}>
+              {copied ? <Check size={15} /> : <ClipboardCopy size={15} />}
+              {copied ? "Copied" : "Copy pattern"}
+            </button>
+          </div>
 
-            <footer className="pattern-modal-actions">
-              <button className="secondary-button" type="button" onClick={onClose}>
-                Cancel
-              </button>
-              <button className="primary-button" type="submit" disabled={invalidRange}>
-                <ClipboardPaste size={15} />
-                Paste to calendar
-              </button>
-            </footer>
-          </form>
-        </div>
-      </section>
-    </div>
+          {copyError && <textarea aria-label="Select and copy the rotation" readOnly value={COPY_TEXT}
+            rows={8} onFocus={event => event.target.select()} />}
+          <footer className="pattern-modal-actions">
+            <button className="secondary-button" type="button" onClick={onClose}>
+              Cancel
+            </button>
+            <button className="primary-button" type="submit" disabled={invalidRange}>
+              <ClipboardPaste size={15} />
+              Paste to calendar
+            </button>
+          </footer>
+        </form>
+      </div>
+    </Dialog>
   );
 }

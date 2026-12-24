@@ -1,0 +1,64 @@
+.access {
+  display:grid;
+  place-items:center;
+  min-height:100vh;
+  min-height:100dvh;
+  padding:64px 24px;
+  background:var(--bg);
+}
+.theme-toggle { position:absolute; top:20px; right:22px }
+.access-panel { width:min(100%,368px); text-align:center; margin-bottom:5vh }
+.access .brand { justify-content:center; font-size:12px; letter-spacing:.12em; margin-bottom:30px }
+.signin,.verify { animation:reveal .32s ease-out }
+.access h1 { font-size:32px; font-weight:600; line-height:1.2; letter-spacing:-.045em }
+.access h1 + p { color:var(--muted); margin:10px auto 0; font-size:14px; line-height:1.55; text-wrap:balance; overflow-wrap:anywhere }
+.access p strong { color:var(--text); font-weight:500 }
+.signin label { display:grid; gap:8px; margin:28px 0 0; font-size:14px; font-weight:500; text-align:left; text-indent:4px }
+.signin input {
+  width:100%; border:1px solid var(--stroke); border-radius:999px; padding:0 20px;
+  font-size:16px; font-weight:400; height:50px; transition:border-color .16s,box-shadow .16s;
+}
+.signin input:focus { outline:none; border-color:var(--muted); box-shadow:0 0 0 3px var(--hover) }
+.signin .primary-button { margin-top:24px; height:50px; width:100%; font-size:15px; font-weight:500 }
+.error,.pattern-error { color:var(--danger); margin:12px 0 0; font-size:13px }
+.verify { --key:clamp(53px,min(9.3dvh,19vw),76px) }
+.passcode { display:flex; position:relative; justify-content:center; gap:17px; padding:19px 0; margin:11px auto 0; width:max-content }
+.passcode input { position:absolute; inset:0; width:100%; opacity:0; cursor:text; font-size:16px }
+.passcode i { width:13px; height:13px; border:1.6px solid var(--accent); border-radius:50%; transition:background .12s }
+.passcode .filled { background:var(--accent); animation:pop .18s ease-out }
+.passcode:focus-within i:not(.filled):first-of-type,
+.passcode:focus-within .filled + i:not(.filled) { box-shadow:0 0 0 4px var(--hover) }
+.verify .error { margin:0 auto 10px }
+.keypad {
+  width:max-content; margin:clamp(10px,3dvh,32px) auto 0; display:grid;
+  grid-template-columns:repeat(3,var(--key)); gap:clamp(9px,1.8dvh,17px) clamp(16px,6vw,29px);
+}
+.keypad button {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:400;
+  gap:3px; border-radius:50%; background:var(--hover); height:var(--key);
+  font-size:clamp(22px,3.7dvh,28px); line-height:1; user-select:none;
+}
+.keypad button:active:not(:disabled) { transform:scale(.92); background:var(--stroke) }
+.keypad button span { font-size:9px; height:10px; font-weight:500; letter-spacing:.14em; padding-left:.14em }
+.keypad button:nth-child(10) { grid-column:2 }
+.keypad .backspace { background:transparent }
+.code-actions { display:flex; align-items:center; justify-content:center; gap:28px; margin-top:clamp(14px,3.6dvh,40px) }
+.code-actions button { font-size:13px; font-weight:500; min-height:40px }
+.code-actions button:disabled { color:var(--muted); opacity:1 }
+@media (hover:hover) {
+  .keypad button:hover:not(:disabled) { background:var(--stroke) }
+  .code-actions button:hover:not(:disabled) { text-decoration:underline }
+}
+@keyframes pop { 50% { transform:scale(1.28) } }
+@keyframes reveal { from { opacity:0; transform:translateY(10px); clip-path:inset(0 0 60% 0) } to { clip-path:inset(-5px) } }
+@media (max-height:780px) {
+  .access:has(.verify) { padding:32px 18px 16px }
+  .access-panel:has(.verify) { margin-bottom:0 }
+  .access:has(.verify) .brand { margin-bottom:17px }
+  .theme-toggle { top:12px; right:13px }
+}
+@media (max-height:625px) {
+  .verify h1 { font-size:26px }
+  .verify .passcode { padding:12px 0; margin-top:7px }
+  .verify .keypad,.code-actions { margin-top:10px }
+}

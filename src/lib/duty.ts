@@ -265,7 +265,7 @@ export function getShiftDefinition(type: ShiftType) {
 
 export function getUpcomingShift(shifts: DutyShift[], now = new Date()) {
   return shifts
-    .filter((shift) => shift.type !== "off")
+    .filter((shift) => shift.type !== "off" && !isLeaveShiftType(shift.type))
     .map((shift) => {
       const start = parseDateKey(shift.date);
       const [hours, minutes] = shift.startTime.split(":").map(Number);

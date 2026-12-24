@@ -1,13 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  CalendarDays,
-  CircleDollarSign,
-  LogOut,
-  Moon,
-  PanelLeft,
-  Search,
-  Sun
-} from "lucide-react";
 import { CloudAccess, CloudLoading } from "./components/CloudAccess";
 import { DutyDashboard } from "./components/DutyDashboard";
 import {
@@ -16,6 +7,7 @@ import {
   getCloudSession,
   loadCloudState,
   logoutCloud,
+  requestCloudCode,
   saveCloudState,
   type CloudAuthRequest,
   type CloudUser
@@ -44,12 +36,6 @@ export default function App({ legacyState, initialTheme }: AppProps) {
   const [accessBusy, setAccessBusy] = useState(false);
   const [accessError, setAccessError] = useState("");
   const [currentUser, setCurrentUser] = useState<CloudUser | null>(null);
-  const [navigationCollapsed, setNavigationCollapsed] = useState(
-    () => window.innerWidth <= 900
-  );
-  const [searchQuery, setSearchQuery] = useState("");
-  const [payPanelRequest, setPayPanelRequest] = useState(0);
-  const searchRef = useRef<HTMLInputElement>(null);
   const bootStarted = useRef(false);
   const legacyStateRef = useRef(legacyState);
   const saveQueue = useRef(Promise.resolve());
@@ -132,39 +118,6 @@ export default function App({ legacyState, initialTheme }: AppProps) {
     return () => window.clearTimeout(timer);
   }, [bootPhase, salary, shifts, theme]);
 
-  useEffect(() => {
-    const handleShortcut = (event: KeyboardEvent) => {
-      if (
-        event.key.toLowerCase() === "k" &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        document.activeElement?.tagName !== "INPUT" &&
-        document.activeElement?.tagName !== "TEXTAREA"
-      ) {
-        event.preventDefault();
-        searchRef.current?.focus();
-      }
-    };
-
-    window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
-  }, []);
-
-  useEffect(() => {
-    if (navigationCollapsed) {
-      return;
-    }
-
-    const closeNavigation = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && window.matchMedia("(max-width: 900px)").matches) {
-        setNavigationCollapsed(true);
-      }
-    };
-
-    window.addEventListener("keydown", closeNavigation);
-    return () => window.removeEventListener("keydown", closeNavigation);
-  }, [navigationCollapsed]);
-
   async function handleAuthentication(request: CloudAuthRequest) {
     setAccessBusy(true);
     setAccessError("");
@@ -205,138 +158,32 @@ export default function App({ legacyState, initialTheme }: AppProps) {
     return <CloudLoading />;
   }
 
-  if (bootPhase === "locked") {
+  const toggleTheme = () => setTheme(value => value === "light" ? "dark" : "light");
+
+  if (bootPhase === "locked" || !currentUser) {
     return (
       <CloudAccess
+        theme={theme}
+        onThemeChange={toggleTheme}
         busy={accessBusy}
         error={accessError}
+        onRequestCode={requestCloudCode}
         onAuthenticate={handleAuthentication}
         onModeChange={() => setAccessError("")}
       />
     );
   }
 
-  const accountName = currentUser?.displayName ?? currentUser?.username ?? "Account";
-  const accountInitials = accountName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("") || "PD";
-
-  const closeMobileNavigation = () => {
-    if (window.matchMedia("(max-width: 900px)").matches) {
-      setNavigationCollapsed(true);
-    }
-  };
-
   return (
-    <div className={`app-shell${navigationCollapsed ? " is-sidebar-collapsed" : ""}`}>
-      <aside className="app-sidebar" id="app-navigation">
-        <div className="sidebar-brand">
-          <span className="brand-mark">P</span>
-          <span className="sidebar-label brand-copy">
-            <strong>PERSONAL DASHBOARD</strong>
-          </span>
-        </div>
-
-        <nav className="sidebar-nav" aria-label="Main navigation">
-          <span className="sidebar-section sidebar-label">Workspace</span>
-          <button className="sidebar-link is-active" type="button" onClick={closeMobileNavigation}>
-            <CalendarDays size={17} />
-            <span className="sidebar-label">Calendar</span>
-          </button>
-
-          <span className="sidebar-section sidebar-label">Payroll</span>
-          <button
-            className="sidebar-link"
-            type="button"
-            onClick={() => {
-              setPayPanelRequest((request) => request + 1);
-              closeMobileNavigation();
-            }}
-          >
-            <CircleDollarSign size={17} />
-            <span className="sidebar-label">Pay summary</span>
-          </button>
-        </nav>
-
-        <div className="sidebar-account">
-          <span className="account-avatar">{accountInitials}</span>
-          <span className="sidebar-label account-copy">
-            <strong>{accountName}</strong>
-            <small>@{currentUser?.username}</small>
-          </span>
-          <button
-            className="sidebar-label account-signout"
-            type="button"
-            onClick={handleLogout}
-            aria-label="Sign out"
-            title="Sign out"
-          >
-            <LogOut size={14} />
-          </button>
-        </div>
-      </aside>
-
-      <button
-        className="sidebar-scrim"
-        type="button"
-        onClick={() => setNavigationCollapsed(true)}
-        aria-label="Close navigation"
-        tabIndex={navigationCollapsed ? -1 : 0}
-      />
-
-      <main className="app-stage">
-        <header className="app-topbar">
-          <button
-            className="icon-button sidebar-toggle"
-            type="button"
-            onClick={() => setNavigationCollapsed((collapsed) => !collapsed)}
-            aria-label={navigationCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-controls="app-navigation"
-            aria-expanded={!navigationCollapsed}
-          >
-            <PanelLeft size={18} />
-          </button>
-
-          <label className="global-search">
-            <Search size={16} />
-            <input
-              ref={searchRef}
-              type="search"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search duties..."
-              aria-label="Search duties"
-            />
-          </label>
-
-          <div className="topbar-actions">
-            <button
-              className="icon-button theme-toggle"
-              type="button"
-              onClick={() => setTheme((current) => (current === "light" ? "dark" : "light"))}
-              aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
-              title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
-            >
-              {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
-            </button>
-          </div>
-        </header>
-
-        <div className="app-content">
-          <DutyDashboard
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            payPanelRequest={payPanelRequest}
-            shifts={shifts}
-            setShifts={setShifts}
-            salary={salary}
-            setSalary={setSalary}
-          />
-        </div>
-      </main>
-    </div>
+    <DutyDashboard
+      user={currentUser}
+      onLogout={handleLogout}
+      theme={theme}
+      onThemeChange={toggleTheme}
+      shifts={shifts}
+      setShifts={setShifts}
+      salary={salary}
+      setSalary={setSalary}
+    />
   );
 }

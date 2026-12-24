@@ -1,0 +1,83 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { onRequest } from "../functions/api/expenses";
+import { createStoredSession, type DashboardEnv, type PreparedStatement } from "../functions/_shared";
+
+let db: DatabaseSync;
+let env: DashboardEnv;
+let keys: string[];
+const entry = {kind:"expense", currency:"MYR", date:"2026-03-22", monthly:true, until:"",
+  id:"series", revision:0, title:"Rent", method:"Cash", reference:"", amount:99900, notes:"", category:"Housing"};
+
+beforeEach(async () => {
+  db = new DatabaseSync(":memory:");
+  for (const name of ["0001_dashboard_state","0002_email_codes","0003_retire_password_access","0004_expenses"]) {
+    db.exec(readFileSync("migrations/" + name + ".sql", "utf8"));
+  }
+  db.exec("INSERT INTO users VALUES (1,'one','Test','','','2026'), (2,'two','Test','','','2026')");
+  env = {DB:{ prepare(sql) {
+    const statement = db.prepare(sql);
+    let args: Record<string, number | string | null> = {};
+    return {
+      bind(...values) {
+        args = Object.fromEntries(values.map((value,i) => ["?" + (i+1), value]));
+        return this;
+      },
+      async run() { return statement.run(args); },
+      async first<T>() { return (statement.get(args) ?? null) as T | null; },
+      async all<T>() { return {results: statement.all(args) as T[]}; }
+    } as PreparedStatement;
+  }}};
+  keys = ["", await createStoredSession(env,1), await createStoredSession(env,2)];
+});
+
+afterEach(() => db.close());
+
+function request(id: number, change?: object, month = "2026-03", owner = id === 1 ? "one" : "two") {
+  const headers = {
+    "Content-Type": "application/json", Cookie: "personal_dashboard_session=" + keys[id],
+    "X-Dashboard-User": owner, Origin: "https://example.com"
+  };
+  return onRequest({env, waitUntil() {}, request: new Request("https://example.com/api/expenses?month=" + month, {
+    method: change ? "POST" : "GET", headers, body: change ? JSON.stringify(change) : undefined
+  })});
+}
+
+describe("authenticated expense records", () => {
+  it("requires the right session and validates input", async () => {
+    expect((await request(0)).status).toBe(401);
+    expect((await request(0, {action:"save", entry})).status).toBe(401);
+    expect((await request(1, {action:"save", entry}, "2026-03", "two")).status).toBe(409);
+    expect((await request(1, undefined, "2026-19")).status).toBe(400);
+    expect((await request(1, {action:"save", entry:{...entry, amount:-1}})).status).toBe(400);
+  });
+
+  it("isolates edits, deletes and calendar privacy even for equal display names", async () => {
+    const create = {action:"save", entry};
+    const saved = {...entry, revision:1};
+    expect(await (await request(1, create)).json()).toEqual({entry:saved});
+    expect((await request(1, create)).status).toBe(409);
+    expect((await request(1,{action:"visibility",visible:false})).status).toBe(200);
+    expect(await (await request(2)).json()).toEqual({entries:[],visible:true});
+    const update = {action:"save",entry:{...saved, amount:500}};
+    const remove = {action:"remove",id:entry.id,revision:1};
+    expect((await request(2, update)).status).toBe(409);
+    expect((await request(2, remove)).status).toBe(409);
+    expect(await (await request(1,undefined,"2028-09")).json()).toEqual({entries:[saved],visible:false});
+    expect((await request(1, update)).status).toBe(200);
+    expect((await request(1, update)).status).toBe(409);
+    expect((await request(1, remove)).status).toBe(409);
+    expect((await request(1, {...remove, revision:2})).status).toBe(200);
+    expect(await (await request(1)).json()).toEqual({entries:[],visible:false});
+  });
+
+  it("loads adjacent dates only and skips old one-off entries", async () => {
+    await request(1, {action:"save",entry:{...entry, monthly:false}});
+    for (const month of ["2026-02","2026-03","2026-04","2026-05"]) {
+      const result = await (await request(1,undefined,month)).json();
+      expect(result.entries).toHaveLength(month === "2026-05" ? 0 : 1);
+    }
+  });
+});

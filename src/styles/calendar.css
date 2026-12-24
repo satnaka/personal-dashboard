@@ -1,0 +1,136 @@
+.view { min-height:0; flex:1; overflow:auto; border-top:1px solid var(--line); animation:appear .2s both }
+.month { height:100%; display:flex; flex-direction:column }
+.month header, .month-weeks { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)) }
+.month header {
+  position:sticky; top:0; z-index:3; background:var(--bg); border-bottom:1px solid var(--line); padding-block:11px;
+  text-align:center; color:var(--muted); font-size:12px; font-weight:500;
+}
+.month-weeks { flex:1 }
+.day-cell {
+  display:flex; flex-direction:column; container-type:size; position:relative;
+  border-right:1px solid var(--line); border-bottom:1px solid var(--line); gap:4px; padding:6px;
+}
+.day-cell:nth-child(7n) { border-right:none }
+.day-cell:nth-last-child(-n+7) { border-bottom:none }
+.day-cell.outside { background:var(--side) }
+.cell-add { position:absolute; inset:0; width:100%; height:100%; color:var(--subtle) }
+.cell-add svg { position:absolute; top:12px; right:11px; opacity:0 }
+.cell-add:hover, .cell-add:focus-visible { background:color-mix(in srgb,var(--hover) 46%,transparent); outline-offset:-2px }
+.cell-add:hover svg,.cell-add:focus-visible svg { opacity:1 }
+.cell-heading { position:relative; display:flex; align-items:center; justify-content:space-between; pointer-events:none; margin:0 0 3px 1px }
+.cell-heading button { pointer-events:auto }
+.day-number { font-size:13px; font-weight:500 }
+.more { padding:1px 5px; border-radius:10px; font-size:11px; font-weight:600; background:var(--hover) }
+.entry, .booking button, .agenda-icon, .pattern-segment {
+  background:var(--tint); color:var(--ink); border:0; box-shadow:none;
+}
+.entry {
+  display:flex; position:relative; align-items:center; gap:6px; height:28px; flex:none;
+  border-radius:6px; padding-inline:8px; font-size:12px; letter-spacing:-.01em; overflow:hidden; text-align:left;
+}
+.entry:hover, .booking button:hover { filter:saturate(1.35) brightness(.96) }
+.entry b, .booking b { display:none }
+.entry time,.booking time { font-size:11px; font-weight:500; margin-left:auto; opacity:.88; white-space:nowrap }
+.entry strong { white-space:nowrap; min-width:0; overflow:hidden; text-overflow:ellipsis }
+.outside .entry { opacity:.54 }
+@container (max-width:118px) {
+  .entry { gap:4px; padding-inline:6px }
+  .entry strong { display:none }
+  .entry b { display:inline }
+}
+@container (max-width:99px) {
+  .entry svg { display:none }
+  .entry { padding-inline:5px }
+}
+@container (max-width:77px) {
+  .entry { justify-content:center; padding-inline:1px; font-size:11px }
+  .entry time,.cell-add svg { display:none }
+  .cell-heading { margin-left:0 }
+  .more { padding-inline:1px; font-size:10px }
+}
+@container (max-height:97px) {
+  .entry { height:23px; font-size:11px }
+  .cell-heading { margin-bottom:0 }
+}
+@container (max-height:77px) {
+  .day-number { width:21px; height:21px; font-size:12px }
+  .entry { height:clamp(18px, calc(50cqh - 15px), 23px); font-size:11px; border-radius:5px }
+  .cell-heading + .entry:last-child { height:25px; font-size:12px }
+  .entry time { font-size:11px }
+}
+@media (max-width:780px) {
+  .day-cell { padding:5px 3px; gap:4px }
+  .day-cell .day-number { font-size:12px; width:22px; height:22px }
+  .month header { font-size:11px; padding-block:9px }
+  .entry { border-radius:5px }
+}
+@media (max-width:375px) {
+  .day-cell { padding-inline:2px }
+  .day-cell .entry { font-size:10px }
+}
+
+.agenda { max-width:1080px; margin:auto; padding-inline:4% }
+.agenda-date,.agenda-item,.agenda-day { display:flex; gap:14px; align-items:center }
+.agenda-date { border-bottom:1px solid var(--line); padding-block:10px }
+.agenda-day { min-width:86px; gap:8px; font-size:13px; color:var(--muted) }
+.agenda-day span { width:33px; height:33px; font-size:16px }
+.agenda-date > div { flex:1; min-width:0 }
+.agenda-item { padding:10px; width:100%; text-align:left; border-radius:12px }
+.agenda-item:hover,.agenda-day:hover { background:var(--side) }
+.agenda-icon { display:grid; place-items:center; flex:none; width:38px; height:38px; border-radius:11px }
+.agenda-item time { text-align:right; font-size:13px; color:var(--muted); white-space:nowrap; margin-left:auto }
+.agenda-item small { display:block; overflow-wrap:anywhere; margin-top:2px }
+
+.time-view { display:flex; flex-direction:column; height:100%; min-height:340px; --gutter:62px; --cols:1 }
+.week { --cols:7 }
+.time-days,.all-day,.time-rows { display:grid; grid-template-columns:var(--gutter) repeat(var(--cols),minmax(0,1fr)) }
+.time-days { padding:9px 0; grid-template-columns:repeat(7,minmax(0,1fr)); border-bottom:1px solid var(--line) }
+.week .time-days { padding-left:var(--gutter) }
+.time-days button { display:flex; align-items:center; justify-content:center; gap:6px; position:relative; font-size:12px; color:var(--muted) }
+.time-days .day-number { width:30px; height:30px; font-size:14px; color:var(--text) }
+.time-days button:hover .day-number { background:var(--hover) }
+.day .time-days button { padding-bottom:9px }
+.time-days button:not([aria-pressed=true]) .day-number[aria-current=date] { color:var(--text); background:var(--hover) !important }
+.all-day { border-bottom:1px solid var(--line); max-height:25%; overflow:auto; flex:none }
+.all-day > span { align-self:center; text-align:center; font-size:11px; color:var(--muted) }
+.all-day > div { display:flex; flex-direction:column; gap:4px; padding:5px; border-left:1px solid var(--line); min-height:39px; container-type:inline-size }
+.timeline { overflow:auto; flex:1; scrollbar-width:none }
+.time-rows { padding-top:0; margin-top:10px }
+.hours,.time-column { display:grid; grid-template-rows:repeat(24,1fr); position:relative }
+.time-column { border-left:1px solid var(--line) }
+.hours span { font-size:11px; color:var(--muted); text-align:center; transform:translateY(-8px) }
+.slot { border-top:1px solid var(--line); position:relative }
+.slot:after { content:""; position:absolute; width:100%; top:50%; left:0; border-top:1px dashed var(--line); opacity:.6 }
+.slot:hover { background:var(--side) }
+.booking { position:absolute; padding:1px 3px; container-type:size; min-height:30px }
+.booking button { width:100%; height:100%; padding:10px; border-radius:8px; text-align:left; overflow:hidden; display:flex; flex-direction:column; align-items:flex-start; font-size:13px }
+.booking strong { display:flex; align-items:center; gap:6px }
+.booking time { font-size:12px; display:block; margin:2px 0 0 }
+.booking small { display:block; color:inherit; margin-top:6px; overflow-wrap:anywhere }
+.now { height:2px; background:#fa524e; position:absolute; width:100%; pointer-events:none }
+.now:before { content:""; position:absolute; background:inherit; left:-4px; top:-3px; border-radius:50%; height:8px; width:8px }
+@container (max-width:135px) or (max-height:55px) {
+  .booking button { padding:5px 7px; font-size:12px }
+  .booking time { font-size:11px }
+}
+@container (max-width:100px) {
+  .booking strong { display:none }
+  .booking b { display:block }
+  .booking time { white-space:normal }
+}
+@container (max-width:64px) {
+  .booking button { font-size:10px; padding:5px 1px; align-items:center; text-align:center }
+  .booking time,.booking small { display:none }
+}
+@media (max-width:680px) {
+  .agenda-date { gap:5px }
+  .agenda-day { flex-direction:column; gap:0; font-size:11px; min-width:32px }
+  .agenda-item { gap:8px; padding-inline:4px; font-size:13px }
+  .agenda-item time { font-size:11px }
+  .agenda-icon { width:30px; height:30px; border-radius:8px }
+  .time-view { --gutter:42px }
+  .time-days button { flex-direction:column; gap:3px; font-size:11px }
+  .time-days .day-number { font-size:13px; height:25px; width:25px }
+  .hours span,.all-day > span { font-size:10px }
+  .all-day > div,.booking { padding-inline:2px }
+}

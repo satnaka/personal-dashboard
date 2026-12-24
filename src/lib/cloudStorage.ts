@@ -5,18 +5,22 @@ export interface CloudUser {
   displayName: string;
 }
 
-export type CloudAuthRequest =
-  | {
-      mode: "login";
-      username: string;
-      password: string;
-    }
-  | {
-      mode: "register";
-      username: string;
-      displayName: string;
-      password: string;
-    };
+export interface CloudAuthRequest {
+  mode: "verify";
+  email: string;
+  code: string;
+}
+
+export async function requestCloudCode(email: string) {
+  const response = await fetch("/api/auth", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "send", email })
+  });
+  if (!response.ok) throw new Error(await parseError(response));
+  if (response.status !== 202) throw new Error("Email sign-in is unavailable.");
+}
 
 interface AuthResponse {
   authenticated?: boolean;

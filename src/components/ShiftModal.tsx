@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { Moon, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { Dialog, ShiftIcon } from "./CalendarParts";
+import { Moon, Trash2 } from "lucide-react";
 import {
   SHIFT_TYPES,
   createShiftId,
@@ -11,7 +12,7 @@ import {
 } from "../lib/duty";
 
 interface ShiftModalProps {
-  open: boolean;
+  hour?: number;
   date: string;
   shift?: DutyShift;
   onClose: () => void;
@@ -35,62 +36,26 @@ function getDefaultTimes(type: ShiftType) {
 }
 
 export function ShiftModal({
-  open,
+  hour,
   date,
   shift,
   onClose,
   onSave,
   onDelete
 }: ShiftModalProps) {
-  const [shiftDate, setShiftDate] = useState(date);
-  const [type, setType] = useState<ShiftType>("early");
-  const [startTime, setStartTime] = useState("07:00");
-  const [endTime, setEndTime] = useState("15:30");
-  const [hours, setHours] = useState("2");
-  const [nightEligible, setNightEligible] = useState(false);
-  const [notes, setNotes] = useState("");
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const nextType = shift?.type ?? "early";
-    const defaults = getDefaultTimes(nextType);
-    setShiftDate(shift?.date ?? date);
-    setType(nextType);
-    setStartTime(shift?.startTime ?? defaults.startTime);
-    setEndTime(shift?.endTime ?? defaults.endTime);
-    setHours(String(shift?.hours ?? (nextType === "rdot" ? 8 : 2)));
-    setNightEligible(shift?.nightEligible ?? nextType === "night");
-    setNotes(shift?.notes ?? "");
-  }, [date, open, shift]);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, open]);
-
+  const [shiftDate, setShiftDate] = useState(shift?.date ?? date);
+  const [type, setType] = useState<ShiftType>(shift?.type ?? "early");
+  const defaults = getDefaultTimes(type);
+  const fromHour = (offset: number) => String(((hour ?? 0) + offset) % 24).padStart(2, "0");
+  const [startTime, setStartTime] = useState(shift?.startTime ??
+    (hour == null ? defaults.startTime : `${fromHour(0)}:00`));
+  const [endTime, setEndTime] = useState(shift?.endTime ??
+    (hour == null ? defaults.endTime : `${fromHour(8)}:30`));
+  const [hours, setHours] = useState(String(shift?.hours ?? 2));
+  const [nightEligible, setNightEligible] = useState(shift?.nightEligible ?? type === "night");
+  const [notes, setNotes] = useState(shift?.notes ?? "");
   const overtimeEntry = type === "ext" || type === "rdot";
   const allDayEntry = type === "off" || isLeaveShiftType(type);
-  const selectedDefinition = useMemo(
-    () => SHIFT_TYPES.find((definition) => definition.id === type),
-    [type]
-  );
-
-  if (!open) {
-    return null;
-  }
 
   function handleTypeChange(nextType: ShiftType) {
     const defaults = getDefaultTimes(nextType);
@@ -118,148 +83,128 @@ export function ShiftModal({
   }
 
   return (
-    <div className="duty-modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        className="duty-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="shift-modal-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="duty-modal-header">
-          <div>
-            <span className="section-kicker">Duty calendar</span>
-            <h2 id="shift-modal-title">{shift ? "Edit duty" : "Add duty"}</h2>
-          </div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
-        </header>
+    <Dialog title={shift ? "Edit duty" : "Add duty"} onClose={onClose}>
+      <form className="duty-modal-form" onSubmit={handleSubmit}>
+        <label className="form-field">
+          <span>Date</span>
+          <input
+            type="date"
+            value={shiftDate}
+            onChange={(event) => setShiftDate(event.target.value)}
+            required
+          />
+        </label>
 
-        <form className="duty-modal-form" onSubmit={handleSubmit}>
+        <fieldset className="type-picker">
+          <legend>Duty type</legend>
+          <div>
+            {SHIFT_TYPES.map((definition) => (
+              <label
+                key={definition.id}
+                className="type-option" data-type={definition.id}
+              >
+                <input
+                  type="radio"
+                  name="shift-type"
+                  value={definition.id}
+                  checked={type === definition.id}
+                  onChange={() => handleTypeChange(definition.id)}
+                />
+                <strong><ShiftIcon type={definition.id} size={15} />{definition.shortLabel}</strong>
+                <span>{definition.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        {!allDayEntry && <div className="form-grid">
           <label className="form-field">
-            <span>Date</span>
+            <span>Start time</span>
             <input
-              type="date"
-              value={shiftDate}
-              onChange={(event) => setShiftDate(event.target.value)}
+              type="time"
+              value={startTime}
+              onChange={(event) => setStartTime(event.target.value)}
               required
             />
           </label>
-
-          <fieldset className="type-picker">
-            <legend>Duty type</legend>
-            <div>
-              {SHIFT_TYPES.map((definition) => (
-                <label
-                  key={definition.id}
-                  className={`type-option type-${definition.id}${
-                    type === definition.id ? " is-selected" : ""
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="shift-type"
-                    value={definition.id}
-                    checked={type === definition.id}
-                    onChange={() => handleTypeChange(definition.id)}
-                  />
-                  <strong>{definition.shortLabel}</strong>
-                  <span>{definition.label}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <div className="form-grid">
-            <label className="form-field">
-              <span>Start time</span>
-              <input
-                type="time"
-                value={startTime}
-                onChange={(event) => setStartTime(event.target.value)}
-                disabled={allDayEntry}
-              />
-            </label>
-            <label className="form-field">
-              <span>End time</span>
-              <input
-                type="time"
-                value={endTime}
-                onChange={(event) => setEndTime(event.target.value)}
-                disabled={allDayEntry}
-              />
-            </label>
-          </div>
-
-          {overtimeEntry && (
-            <label className="form-field">
-              <span>Overtime hours</span>
-              <span className="number-input">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={hours}
-                  onChange={(event) => setHours(event.target.value)}
-                  required
-                />
-                <b>hours</b>
-              </span>
-            </label>
-          )}
-
-          {!allDayEntry && type !== "night" && (
-            <label className="night-check">
-              <input
-                type="checkbox"
-                checked={nightEligible}
-                onChange={(event) => setNightEligible(event.target.checked)}
-              />
-              <span className="night-check-mark">
-                <Moon size={15} />
-              </span>
-              <span>
-                <strong>Night differential</strong>
-                Count one qualifying night for this duty.
-              </span>
-            </label>
-          )}
-
           <label className="form-field">
-            <span>
-              Notes <small>optional</small>
-            </span>
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder={`Add a note for this ${
-                selectedDefinition?.label.toLowerCase() ?? "duty"
-              }...`}
+            <span>End time</span>
+            <input
+              type="time"
+              value={endTime}
+              onChange={(event) => setEndTime(event.target.value)}
+              required
             />
           </label>
+        </div>}
+        {!allDayEntry && endTime < startTime && <small className="next-day">Ends the following day</small>}
 
-          <footer className="duty-modal-actions">
-            {shift && (
-              <button
-                className="delete-button"
-                type="button"
-                onClick={() => onDelete(shift.id)}
-              >
-                <Trash2 size={15} />
-                Delete
-              </button>
-            )}
-            <span />
-            <button className="secondary-button" type="button" onClick={onClose}>
-              Cancel
+        {overtimeEntry && (
+          <label className="form-field">
+            <span>Overtime hours</span>
+            <span className="number-input">
+              <input
+                type="number"
+                min="0"
+                step="0.5"
+                value={hours}
+                onChange={(event) => setHours(event.target.value)}
+                required
+              />
+              <b>hours</b>
+            </span>
+          </label>
+        )}
+
+        {!allDayEntry && type !== "night" && (
+          <label className="night-check">
+            <input
+              type="checkbox"
+              checked={nightEligible}
+              onChange={(event) => setNightEligible(event.target.checked)}
+            />
+            <span className="night-check-mark">
+              <Moon size={15} />
+            </span>
+            <span>
+              <strong>Night differential</strong>
+              Count one qualifying night for this duty.
+            </span>
+          </label>
+        )}
+
+        <label className="form-field">
+          <span>
+            Notes <small>optional</small>
+          </span>
+          <textarea
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            maxLength={1000}
+            placeholder="Add a note…"
+          />
+        </label>
+
+        <footer className="duty-modal-actions">
+          {shift && (
+            <button
+              className="delete-button"
+              type="button"
+              onClick={() => onDelete(shift.id)}
+            >
+              <Trash2 size={15} />
+              Delete
             </button>
-            <button className="primary-button" type="submit">
-              {shift ? "Save changes" : "Add to calendar"}
-            </button>
-          </footer>
-        </form>
-      </section>
-    </div>
+          )}
+          <span />
+          <button className="secondary-button" type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary-button" type="submit">
+            {shift ? "Save changes" : "Add to calendar"}
+          </button>
+        </footer>
+      </form>
+    </Dialog>
   );
 }

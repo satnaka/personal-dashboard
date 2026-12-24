@@ -1,0 +1,84 @@
+dialog {
+  color:var(--text); background:var(--bg); border:0; padding:0; width:min(510px,calc(100vw - 24px));
+  max-width:none; max-height:calc(100dvh - 32px); border-radius:22px; box-shadow:0 24px 90px #0708152e;
+  overscroll-behavior:contain;
+}
+dialog[open] { animation:appear .2s ease-out }
+dialog::backdrop { background:#14141d59; backdrop-filter:blur(3px) }
+.dialog-head {
+  display:flex; align-items:center; justify-content:space-between; padding:18px 20px 18px 24px;
+  border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:2;
+}
+.dialog-head h2 { font-size:20px; letter-spacing:-.04em }
+.dialog-head .icon { background:var(--hover) }
+dialog.sheet { margin:0 0 0 auto; width:min(100%,430px); border-radius:0; height:100dvh; max-height:none }
+dialog.sheet[open] { animation:slide .24s cubic-bezier(.2,.74,.25,1); --direction:100% }
+dialog.sheet:has(.sidebar-content) { margin:0 auto 0 0; width:min(86vw,345px); --direction:-100% }
+.sheet:has(.sidebar-content) .dialog-content { display:flex; flex-direction:column; height:100% }
+.sheet:has(.sidebar-content) h2 { font-size:12px; letter-spacing:.07em }
+@keyframes slide { from { transform:translateX(var(--direction)) } }
+.duty-modal-form,.pattern-modal-body,.pattern-form,.pay { display:flex; flex-direction:column; gap:18px }
+.duty-modal-form,.pattern-modal-body,.pay { padding:22px 24px 24px }
+.type-picker { border:0; min-width:0 }
+.type-picker legend { font-size:13px; font-weight:500; margin-bottom:8px }
+.type-picker > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+.type-option {
+  padding:9px 10px; cursor:pointer; border-radius:10px; position:relative; overflow:hidden; font-size:13px;
+  background:var(--side); transition:background .16s;
+}
+.type-option strong { display:flex; align-items:center; gap:5px }
+.type-option span { display:block; margin-top:2px; color:var(--muted); font-size:11px }
+.type-option svg { color:var(--dot) }
+.type-option:hover { background:var(--hover) }
+.type-option:has(:checked) { background:var(--tint); color:var(--ink) }
+.type-option:has(:checked) :is(span,svg) { color:inherit }
+.form-grid,.pattern-date-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.next-day { margin-top:-12px }
+.number-input { position:relative }
+.number-input b { font-size:12px; color:var(--muted); position:absolute; right:14px; top:12px; font-weight:400 }
+.number-input input { padding-right:60px }
+.night-check { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); cursor:pointer }
+.night-check strong { display:block; color:var(--text); font-size:13px }
+.night-check input { margin:0; width:17px; height:17px; accent-color:var(--accent) }
+.night-check-mark { display:none }
+.duty-modal-actions,.pattern-modal-actions {
+  display:flex; gap:8px; align-items:center; justify-content:flex-end; padding-top:18px; border-top:1px solid var(--line);
+}
+.duty-modal-actions > span { flex:1 }
+.pattern-cycle-card header,.pattern-copy-row { display:flex; gap:12px; align-items:center; justify-content:space-between }
+.pattern-cycle-card header { justify-content:flex-start }
+.pattern-cycle-card small,.pattern-copy-row small { display:block; margin-top:2px }
+.pattern-cycle-icon { background:var(--hover); width:36px; height:36px; border-radius:50%; display:grid; place-items:center }
+.pattern-ribbon { display:grid; grid-template-columns:repeat(6,1fr); gap:4px; margin:18px 0 12px }
+.pattern-segment { font-size:12px; border-radius:8px; text-align:center; padding-block:10px }
+.pattern-segment span { display:block; margin-top:2px; font-size:10px }
+.pattern-modal-body p { font-size:13px; color:var(--muted) }
+.pattern-date-arrow { display:none }
+.pattern-copy-row { border-top:1px solid var(--line); padding-top:16px; font-size:13px }
+.pay { gap:24px }
+.pay-total { display:grid; gap:4px; font-size:13px; color:var(--muted) }
+.pay-total strong { font-size:30px; letter-spacing:-.045em; color:var(--text) }
+.pay dl > div { display:flex; justify-content:space-between; padding-block:13px; border-bottom:1px solid var(--line) }
+.pay dd { font-weight:600 }
+.pay dt small { display:block }
+.pay details { font-size:13px; color:var(--muted) }
+.pay summary { cursor:pointer; color:var(--text); font-weight:500 }
+.pay p { margin-block:10px }
+@media (max-width:540px) {
+  dialog.modal { margin:auto 0 0; width:100%; border-radius:20px 20px 0 0; max-height:95dvh }
+  .dialog-head { padding:13px 14px 13px 18px }
+  .duty-modal-form,.pattern-modal-body,.pay { padding:16px 16px max(22px,env(safe-area-inset-bottom)); gap:14px }
+  .type-option { padding:8px }
+  .pattern-ribbon { grid-template-columns:repeat(3,1fr) }
+  .pattern-copy-row { flex-wrap:wrap }
+  .form-grid,.pattern-date-grid { gap:8px }
+  .form-field input { padding-inline:9px }
+  .duty-modal-actions { gap:4px }
+  .duty-modal-actions button { font-size:12px }
+  .number-input input { padding-right:58px }
+}
+@media (max-width:365px) {
+  .pattern-date-grid { grid-template-columns:1fr }
+  .type-option span { font-size:10px }
+  .delete-button svg { display:none }
+}

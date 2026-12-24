@@ -1,6 +1,7 @@
 export interface PreparedStatement {
   bind(...values: Array<string | number | null>): PreparedStatement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
   run(): Promise<unknown>;
 }
 
@@ -10,11 +11,13 @@ export interface DashboardDatabase {
 
 export interface DashboardEnv {
   DB: DashboardDatabase;
+  OTP_ACCOUNTS?: string;
 }
 
 export interface FunctionContext {
   request: Request;
   env: DashboardEnv;
+  waitUntil(promise: Promise<unknown>): void;
 }
 
 export interface AuthenticatedUser {
@@ -26,7 +29,6 @@ export interface AuthenticatedUser {
 
 const COOKIE_NAME = "personal_dashboard_session";
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
-const PASSWORD_ITERATIONS = 100_000;
 const encoder = new TextEncoder();
 
 export const privateHeaders = {
@@ -55,82 +57,8 @@ function bytesToBase64Url(bytes: Uint8Array) {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
-function base64UrlToBytes(value: string) {
-  const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
-  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
-  const binary = atob(padded);
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-}
-
 async function digest(value: string) {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
-}
-
-function equalBytes(left: Uint8Array, right: Uint8Array) {
-  let difference = left.length === right.length ? 0 : 1;
-  const length = Math.max(left.length, right.length);
-  for (let index = 0; index < length; index += 1) {
-    difference |= (left[index] ?? 0) ^ (right[index] ?? 0);
-  }
-  return difference === 0;
-}
-
-export async function secureEqual(left: string, right: string) {
-  const [leftDigest, rightDigest] = await Promise.all([digest(left), digest(right)]);
-  return equalBytes(leftDigest, rightDigest);
-}
-
-export async function hashPassword(password: string, salt?: string) {
-  const saltBytes = salt ? base64UrlToBytes(salt) : crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"]
-  );
-  const derived = new Uint8Array(
-    await crypto.subtle.deriveBits(
-      {
-        name: "PBKDF2",
-        hash: "SHA-256",
-        salt: saltBytes,
-        iterations: PASSWORD_ITERATIONS
-      },
-      key,
-      256
-    )
-  );
-  return {
-    salt: bytesToBase64Url(saltBytes),
-    hash: bytesToBase64Url(derived)
-  };
-}
-
-export async function verifyPassword(password: string, salt: string, expectedHash: string) {
-  try {
-    const actual = await hashPassword(password, salt);
-    return equalBytes(base64UrlToBytes(actual.hash), base64UrlToBytes(expectedHash));
-  } catch {
-    return false;
-  }
-}
-
-export function normalizeUsername(value: string) {
-  return value.trim().toLowerCase();
-}
-
-export function isValidUsername(value: string) {
-  return /^[a-z0-9][a-z0-9._-]{2,39}$/.test(value);
-}
-
-export function isValidDisplayName(value: string) {
-  const trimmed = value.trim();
-  return trimmed.length >= 1 && trimmed.length <= 60;
-}
-
-export function isValidPassword(value: string) {
-  return value.length >= 10 && value.length <= 128;
 }
 
 export function createSessionToken() {
@@ -146,7 +74,7 @@ function readCookie(request: Request, name: string) {
   for (const cookie of cookies.split(";")) {
     const [key, ...value] = cookie.trim().split("=");
     if (key === name) {
-      return decodeURIComponent(value.join("="));
+      return value.join("=");
     }
   }
   return null;
@@ -163,10 +91,10 @@ export async function getAuthenticatedUser(
 
   const tokenHash = await hashSessionToken(token);
   const row = await env.DB.prepare(
-    `SELECT users.id, users.username, users.display_name, sessions.token_hash
-     FROM sessions
-     INNER JOIN users ON users.id = sessions.user_id
-     WHERE sessions.token_hash = ?1 AND sessions.expires_at > ?2`
+    `SELECT users.id, users.username, users.display_name, otp_sessions.token_hash
+     FROM otp_sessions
+     INNER JOIN users ON users.id = otp_sessions.user_id
+     WHERE otp_sessions.token_hash = ?1 AND otp_sessions.expires_at > ?2`
   )
     .bind(tokenHash, Date.now())
     .first<{
@@ -191,9 +119,9 @@ export async function createStoredSession(env: DashboardEnv, userId: number) {
   const token = createSessionToken();
   const tokenHash = await hashSessionToken(token);
   const now = Date.now();
-  await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?1").bind(now).run();
+  await env.DB.prepare("DELETE FROM otp_sessions WHERE expires_at <= ?1").bind(now).run();
   await env.DB.prepare(
-    `INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
+    `INSERT INTO otp_sessions (token_hash, user_id, expires_at, created_at)
      VALUES (?1, ?2, ?3, ?4)`
   )
     .bind(tokenHash, userId, now + SESSION_SECONDS * 1000, now)
@@ -206,7 +134,7 @@ export async function deleteRequestSession(request: Request, env: DashboardEnv) 
   if (!token || token.length > 128) {
     return;
   }
-  await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?1")
+  await env.DB.prepare("DELETE FROM otp_sessions WHERE token_hash = ?1")
     .bind(await hashSessionToken(token))
     .run();
 }
@@ -217,11 +145,6 @@ export function sessionCookie(token: string) {
 
 export function clearedSessionCookie() {
   return `${COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
-}
-
-export async function authAttemptKey(request: Request, username: string) {
-  const clientAddress = request.headers.get("CF-Connecting-IP") ?? "local";
-  return hashSessionToken(`${clientAddress}:${username || "registration"}`);
 }
 
 export async function consumeAuthAttempt(
@@ -251,10 +174,6 @@ export async function consumeAuthAttempt(
     .bind(key)
     .first<{ attempts: number }>();
   return (row?.attempts ?? 1) <= 10;
-}
-
-export async function clearAuthAttempts(env: DashboardEnv, key: string) {
-  await env.DB.prepare("DELETE FROM auth_attempts WHERE key = ?1").bind(key).run();
 }
 
 export function publicUser(user: Pick<AuthenticatedUser, "username" | "displayName">) {
