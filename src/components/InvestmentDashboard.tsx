@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { ArrowLeft, Eye, EyeOff, Pencil, Plus, SlidersHorizontal, TrendingUp } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import { dateLabel } from "../lib/calendar";
 import { parseDateKey } from "../lib/duty";
 import { money, type Currency, type Expense } from "../lib/expenses";
-import { dollars, holdings, percent, quantity, usdCost } from "../lib/holdings";
+import { dollars, holdings, quantity, usdCost } from "../lib/holdings";
 import { blankSettings, simulate, type InvestmentSettings } from "../lib/investment";
 import type { ExpenseBook } from "../lib/useExpenses";
 import { TransactionEditor } from "./TransactionEditor";
@@ -11,7 +11,7 @@ import { masked } from "./ExpenseOverview";
 import { InvestmentSettingsEditor } from "./InvestmentSettingsEditor";
 import { InvestmentPlan } from "./InvestmentPlan";
 import type { Market } from "../lib/market";
-import { MarketSource } from "./MarketSummary";
+import { PortfolioTable } from "./PortfolioTable";
 
 interface Props {
   market: Market;
@@ -26,7 +26,7 @@ interface Props {
 export function InvestmentDashboard({book,currency,focus,back,hidden,toggle,market}: Props) {
   const [view,setView] = useState("Portfolio");
   const [selected,setSelected] = useState(focus);
-  const [editing,setEditing] = useState<Expense | "new" | null>(null);
+  const [editing,setEditing] = useState<Expense | string | null>(null);
   const [options,setOptions] = useState(false);
   const [filter,setFilter] = useState("");
   const settings = book.settings ?? blankSettings();
@@ -46,7 +46,7 @@ export function InvestmentDashboard({book,currency,focus,back,hidden,toggle,mark
       </header>
       <div className="investment-heading">
         <h1>Investments</h1>
-        <button className="primary-button" onClick={() => setEditing("new")}><Plus size={16}/>Record investment</button>
+        {(view !== "Portfolio") && <button className="primary-button" onClick={() => setEditing("")}><Plus size={16}/>Record investment</button>}
       </div>
       <nav className="invest-tabs" aria-label="Investment views">
         {["Portfolio","DCA plan","ASB"].map(tab =>
@@ -54,9 +54,9 @@ export function InvestmentDashboard({book,currency,focus,back,hidden,toggle,mark
       </nav>
       {view === "Portfolio" ? <>
         {detail && <PurchaseDetail entry={detail} mask={mask} edit={() => setEditing(detail)} close={() => setSelected("")}/>}
-        <Portfolio entries={entries} settings={settings} today={book.today} mask={mask} hidden={hidden} market={market}
-          prices={showSettings} add={() => setEditing("new")} />
-        <section className="purchase-list">
+        <Portfolio entries={entries} settings={settings} today={book.today} hidden={hidden} market={market}
+          prices={showSettings} add={asset => setEditing(asset ?? "")} log={asset=>{setFilter(asset); document.getElementById("purchase-log")?.scrollIntoView();}} />
+        <section className="purchase-list" id="purchase-log">
           <header><h2>Purchase log</h2>
             <select aria-label="Filter by asset" value={filter} onChange={e=>setFilter(e.target.value)}>
               <option value="">All assets</option>
@@ -81,7 +81,8 @@ export function InvestmentDashboard({book,currency,focus,back,hidden,toggle,mark
         : <section className="investment-empty"><h2>Build a DCA plan</h2>
           <p>Set monthly contributions and compare three price paths. Plans never debit your account.</p>
           <button className="secondary-button" onClick={showSettings}>Set up plan</button></section>}
-      {editing && <TransactionEditor kind="expense" purchase original={editing === "new" ? undefined : editing}
+      {editing !== null && <TransactionEditor kind="expense" purchase original={typeof editing === "string" ? undefined : editing}
+        initialAsset={typeof editing === "string" ? editing : undefined}
         currency={currency} book={book} date={book.today}
         onClose={() => { setEditing(null); setFilter(""); }}
         onSaved={entry => {
@@ -117,54 +118,15 @@ function PurchaseDetail({entry,mask,edit,close}: {entry:Expense;mask:Mask;edit:(
   </section>;
 }
 
-function Portfolio({entries,settings,today,mask,hidden,prices,add,market}: {
+function Portfolio({entries,settings,today,hidden,prices,add,market,log}: {
   market:Market;
-  entries:Expense[]; settings:InvestmentSettings; today:string; mask:Mask; hidden:boolean;
-  prices:()=>void; add:()=>void;
+  entries:Expense[]; settings:InvestmentSettings; today:string; hidden:boolean;
+  prices:()=>void; add:(asset?:string)=>void; log:(asset:string)=>void;
 }) {
-  const {cash,cost,fees,positions,profit,value,cashOnly,scheduled} = holdings(entries,settings,today,market.quotes);
-  if (!entries.length) return <section className="investment-empty">
-    <TrendingUp size={28} /><h2>Start with a purchase</h2>
-    <p>Record an investment here or choose Investment in Expenses. Both use one account entry.</p>
-    <button className="secondary-button" onClick={add}>Add first purchase</button>
-  </section>;
+  const book = holdings(entries,settings,today,market.quotes);
+  const {cashOnly,scheduled} = book;
   return <>
-    <section className="invest-position">
-      <div className="basis">
-        <small>Cost of tracked units · USD</small>
-        <strong>{mask(dollars(cost).slice(4))}</strong>
-        <small>Includes {mask(dollars(fees))} in fees</small>
-      </div>
-      <dl>
-        <div><dt>Estimated value</dt><dd>{value === null ? "—" : mask(dollars(value))}</dd></div>
-        <div><dt>Unrealised P/L</dt>
-          <dd className={profit === null || hidden ? "" : profit < 0 ? "loss" : "gain"}>
-            {profit === null ? "—" : mask(dollars(profit)+" · "+percent(profit/cost))}
-          </dd>
-        </div>
-        <div><dt>Cash invested</dt><dd>{cash.map(c=><span data-currency={c.currency} key={c.currency}>
-          {mask(money(c.amount,c.currency))}</span>)}</dd></div>
-      </dl>
-    </section>
-    {positions.length>0 && <section className="holdings">
-      <header><h2>Holdings</h2>{!hidden && <MarketSource market={market}/>}
-        <button onClick={prices}>Manual prices</button></header>
-      <p>BTC, ETH and XRP use live USD prices. Other assets use manual prices.
-        {value===null && !hidden && " Total value needs a price for each holding."}</p>
-      {!hidden && <div className="cost-ribbon" aria-label="Share of total cost">
-        {positions.map((p,i)=><span key={p.asset} data-hue={i%5} style={{flex:p.cost}}
-          title={p.asset+" · "+percent(p.cost/cost)} />)}
-      </div>}
-      {positions.map((p,i)=><div key={p.asset} className="asset-row">
-        <div><b><i data-hue={i%5}/>{p.asset}</b><small>{mask(percent(p.cost/cost))} of cost</small></div>
-        <div><small>Quantity</small>{mask(quantity(p.units))}</div>
-        <div><small>Cost / Fees</small>{mask(dollars(p.cost)+" / "+quantity(p.fees))}</div>
-        <div><small>Avg. per unit</small>{mask(dollars(p.average,10))}</div>
-        <div><small>Price / Value</small>{hidden ? masked : p.quote ? dollars(p.quote,6)+" / "+quantity(Math.round(p.value!*100)/100) : "Not priced"}</div>
-        <div><small>Unrealised P/L</small>
-          <b className={p.profit===null || hidden ? "" : p.profit<0 ? "loss" : "gain"}>{p.profit===null?"—":mask(dollars(p.profit))}</b></div>
-      </div>)}
-    </section>}
+    <PortfolioTable log={log} book={book} market={market} add={add} prices={prices} hidden={hidden}/>
     {cashOnly > 0 && <p>{cashOnly} amount-only {cashOnly===1 ? "record is" : "records are"} included in cash invested, not in unit valuations.</p>}
     {scheduled > 0 && <p>Scheduled purchases ({scheduled}) count from their recorded date.</p>}
   </>;

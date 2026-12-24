@@ -134,6 +134,15 @@ affected account on cash only. The portfolio uses USD prices for those
 three coins and manual prices for other assets. Market updates never
 overwrite manually entered scenario prices.
 
+**Spot portfolio** shows market value, unrealised P/L (value minus
+fee-inclusive cost) and total return. The holdings table can be sorted;
+select an asset to expand its cost details. Spot market cards and table
+trends use the same 1D, 1W, 1M or 1Y period and public CoinGecko USD history.
+These price changes are not a return on personal purchases. Missing history
+does not affect current valuation. Record buy records an existing purchase.
+**Price paths** compares monthly simulated buy/hold prices across the three
+plan scenarios. Select a bar to inspect a month, or use the arrow keys.
+
 **Prices & plan** manages private reference prices and optional DCA inputs.
 The 36-month schedule starts January 2027 at t=2. Scenarios assume fixed
 FX and exclude fees, tax and slippage. ASB projections use positive gains

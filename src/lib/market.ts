@@ -1,7 +1,7 @@
 import { CURRENCIES, type Currency, type Expense } from "./expenses";
 import { COINS, type Coin } from "./investment";
 
-const ids = { BTC:"bitcoin", ETH:"ethereum", XRP:"ripple" };
+export const ids = { BTC:"bitcoin", ETH:"ethereum", XRP:"ripple" };
 const units = ["USD", ...CURRENCIES] as const;
 type Unit = typeof units[number];
 type Quote = { price:number; dayAgo:number | null; updated:number };

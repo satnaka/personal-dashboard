@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { COINS, scenarios, sensitivity, type DcaPlan, type Simulation } from "../lib/investment";
-import { dollars, figure, percent, quantity, rm } from "../lib/holdings";
+import { dollars, figure, percent, rm } from "../lib/holdings";
 
 const dateFor = (t:number) => new Date(2027,t-2,1).toLocaleDateString("en-US",{month:"short",year:"numeric"});
 
@@ -23,7 +23,8 @@ export function InvestmentPlan({plan,data,asb,edit}: Props) {
     <p>{asb ? "Only positive simulated gains flow to ASB, then ASB 2. The monthly figure is an average, not a monthly payout." :
       rm(plan.monthly)+" × "+plan.months+" buys · "+rm(data.capital)+" capital · Exit "+dateFor(plan.exit)}</p>
     <div className="scenario-choice">
-      {data.outcomes.map((r,i)=><button key={r.name} aria-pressed={mode===i} onClick={()=>choose(i)}>
+      {data.outcomes.map((r,i)=><button key={r.name} aria-pressed={mode===i} onClick={()=>choose(i)}
+        aria-label={r.name+" "+rm(asb?r.annual:r.total)+(asb?" annual dividend":" equity")}>
         <span><i data-hue={i}/>{r.name}</span>
         <b>{rm(asb?r.annual:r.total)}</b>
         <small>{asb ? "Annual · "+rm(r.annual/12)+" monthly avg." : "Equity · "+figure(r.multiple)+"× capital"}</small>
@@ -63,11 +64,7 @@ export function InvestmentPlan({plan,data,asb,edit}: Props) {
           <td>{dollars(data.targets[i],8)}</td><td>{rm(row.equity[i])}</td>
           <td>{rm(row.equity[i]-data.contributions[i]*plan.months)}</td></tr>)}</tbody>
       </table></div>
-      <header><h2>Price paths · USD</h2>
-        <div className="flow-filters">{COINS.map((a,i)=><button key={a} onClick={()=>setAsset(i)}
-          aria-pressed={asset===i}>{a}</button>)}</div>
-      </header>
-      <PricePaths data={data} plan={plan} mode={mode} asset={asset}/>
+      <PricePaths data={data} plan={plan} mode={mode} choose={choose} asset={asset} setAsset={setAsset}/>
       <details>
         <summary>Monthly schedule · 36 months</summary>
         <div className="plan-table"><table>
@@ -83,30 +80,83 @@ export function InvestmentPlan({plan,data,asb,edit}: Props) {
   </section>;
 }
 
-function PricePaths({data,plan,mode,asset}: {data:Simulation;plan:DcaPlan;mode:number;asset:number}) {
-  const [step,setStep] = useState(plan.months-1);
+function PricePaths({data,plan,mode,choose,asset,setAsset}: {
+  data:Simulation;plan:DcaPlan;mode:number;choose:(index:number)=>void;asset:number;setAsset:(index:number)=>void;
+}) {
   const rows = data.schedule.slice(0,plan.exit-1);
-  const i = Math.min(step,rows.length-1);
-  const price = (j:number,series:number) => rows[j].prices[series][asset];
-  const max = Math.max(...rows.flatMap(r=>r.prices.map(p=>p[asset])));
-  const x = (j:number) => 5+990*j/Math.max(rows.length-1,1);
-  const y = (p:number) => 144-136*p/max;
-  return <div className="price-paths">
-    <div className="path-readout"><b>{dateFor(rows[i].t)} · {rows[i].buy ? "Buy" : "Hold"}</b>
-      {scenarios.map((name,k)=><span key={name}><i data-hue={k}/>{name} <b>{quantity(price(i,k))}</b></span>)}
+  const [step,setStep] = useState<number | null>(null);
+  const index = Math.min(step ?? plan.months-1,rows.length-1);
+  const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const viewport = scroll.current;
+    if (!viewport) return;
+    function centre() {
+      if (viewport) viewport.scrollLeft = (index+.5)*viewport.scrollWidth/rows.length - viewport.clientWidth/2;
+    }
+    if (step === null) centre();
+    window.addEventListener("resize",centre);
+    return ()=>window.removeEventListener("resize",centre);
+  },[index,rows.length,step]);
+  const row = rows[index];
+  const names = ["Flat","Steady","Dip"];
+  const prices = (j:number)=>rows[j].prices.map(p=>p[asset]);
+  const values = prices(index);
+  const end = data.targets[asset];
+  const max = Math.max(...rows.flatMap((_,j)=>prices(j)));
+  const height = (n:number)=> Math.max(1,90*n/max)+"%";
+  const usd = (n:number) => "$"+figure(n,n<1 ? 6 : 2);
+  const phase = (i:number)=>rows[i].buy ? "Buy" : "Hold";
+  return <section className="forecast" aria-label="Price paths">
+    <header>
+      <h2>Price paths <small>USD</small></h2>
+      <div className="segments" role="group" aria-label="Asset for price paths">
+        {COINS.map((name,i)=><button key={name} onClick={()=>setAsset(i)} aria-pressed={i===asset}>{name}</button>)}
+      </div>
+      <div className="segments" role="group" aria-label="Price scenario">
+        {names.map((name,i)=><button key={name} title={scenarios[i]} onClick={()=>choose(i)} aria-pressed={i===mode}>{name}</button>)}
+      </div>
+    </header>
+    <div className="forecast-body">
+      <div className="forecast-reading">
+        <div><strong>{usd(values[mode])}</strong>
+          <small>{COINS[asset]} · {dateFor(row.t)} · {phase(index)} · {scenarios[mode]}</small>
+        </div>
+        <span>Range {usd(Math.min(...values))} – {usd(Math.max(...values))}</span>
+      </div>
+      <div className="forecast-scroll" ref={scroll}>
+        <div className="forecast-bars" style={{minWidth:rows.length*19}}>
+          {rows.map((r,j)=>{
+            const pricesAt = prices(j);
+            const price = pricesAt[mode];
+            const lastBuy = j===plan.months-1;
+            const label = dateFor(r.t);
+            return <button key={r.t} aria-label={label+", "+phase(j)+", "+usd(price)}
+              aria-pressed={index===j} data-buy={r.buy}
+              onPointerEnter={e=>{if (e.pointerType==="mouse") setStep(j);}}
+              onClick={()=>setStep(j)} onFocus={()=>setStep(j)}
+              onKeyDown={e=>{
+                if (!["ArrowRight","ArrowLeft"].includes(e.key)) return;
+                e.preventDefault();
+                const target = e.key==="ArrowRight" ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
+                if (target instanceof HTMLButtonElement) target.focus();
+              }}>
+              <span className="band" style={{height:height(Math.max(...pricesAt))}}/>
+              <span className="bar" style={{height:height(price)}}/>
+              {lastBuy && <span className="buy-marker" data-edge={j < 2 ? "start" : j >= rows.length-2 ? "end" : ""}>
+                <b>Last buy</b></span>}
+              {(j===0 || j===rows.length-1 || (j%Math.max(4,Math.ceil(rows.length/6))===0 && rows.length-j>3)) &&
+                <small>{label.replace(" 20"," ’")}</small>}
+            </button>;
+          })}
+        </div>
+      </div>
+      <dl>
+        {scenarios.map((name,j)=><div key={name} data-chosen={j===mode}>
+          <dt>{name}</dt><dd>{usd(values[j])}</dd>
+        </div>)}
+      </dl>
+      <small>Simulated prices · Pale bars show the highest scenario. Exit target: {usd(end)} in {dateFor(plan.exit)}.
+        {mode===0 && " Flat shows the buy price before the exit jump."}</small>
     </div>
-    <svg viewBox="0 0 1000 175" preserveAspectRatio="none" aria-hidden="true">
-      {[0,1,2,3].map(j=><path key={j} d={"M0 "+(144-j*44)+" H1000"} stroke="var(--line)"/>)}
-      {scenarios.map((name,k)=><polyline key={name} data-hue={k} opacity={mode===k ? 1 : 0.55}
-        stroke="var(--hue)" strokeWidth={mode===k ? 2.6 : 1.6} fill="none" vectorEffect="non-scaling-stroke"
-        points={rows.map((_,j)=>x(j)+","+y(price(j,k))).join(" ")} />)}
-      {rows.map((r,j)=><rect key={r.t} x={x(j)-4} width="8" y="158" height="12" rx="3"
-        fill={r.buy?"var(--blue)":"var(--line)"} />)}
-      <path stroke="var(--text)" strokeDasharray="3 4" d={"M"+x(i)+" 2 V172"}/>
-    </svg>
-    <input aria-label="Inspect month" type="range" min="0" max={rows.length-1} value={i}
-      aria-valuetext={dateFor(rows[i].t)} onChange={e=>setStep(Number(e.target.value))}/>
-    <div className="path-labels"><small>Jan 2027</small><small>Blue ticks · buys</small><small>{dateFor(plan.exit)}</small></div>
-    <small>Flat path shows the assumed buy price before the jump at exit.</small>
-  </div>;
+  </section>;
 }

@@ -13,6 +13,7 @@ export interface EditorState {
   kind: Transaction["kind"];
   original?: Transaction;
   purchase?: boolean;
+  initialAsset?: string;
 }
 
 interface Props extends EditorState {
@@ -25,7 +26,7 @@ interface Props extends EditorState {
 
 const decimal = (value?: number) => value == null ? "" : (value / 100).toFixed(2);
 
-export function TransactionEditor({ kind, original, currency, date, book, onClose, onSaved, purchase }: Props) {
+export function TransactionEditor({ kind, original, currency, date, book, onClose, onSaved, purchase, initialAsset }: Props) {
   const transfer = kind === "transfer";
   const incoming = kind === "credit";
   const [source,setSource] = useState<MoneyIn["source"]>(original?.kind === "credit" ? original.source : "Other");
@@ -46,7 +47,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
   const [monthly, setMonthly] = useState(expense?.monthly ?? false);
   const [category, setCategory] = useState<Category>(expense?.category ?? (purchase ? "Investment" : CATEGORIES[0]));
   const [manualCategory, setManualCategory] = useState(!!original || !!purchase);
-  const [asset, setAsset] = useState(expense?.investment?.asset ?? "");
+  const [asset, setAsset] = useState(expense?.investment?.asset ?? initialAsset ?? "");
   const [details, setDetails] = useState(!!expense?.investment?.fill || !!purchase);
   const defaultFx = (c: Currency) => c === "MYR" && book.settings?.myrRate ? String(book.settings.myrRate) : "";
   const [fill, setFill] = useState(expense?.investment?.fill ?? {price:"", units:"", fee:"", fx:defaultFx(unit)});
