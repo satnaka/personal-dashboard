@@ -7,6 +7,8 @@ import { priceUrl } from "../src/lib/market";
 
 let book: Ledger;
 beforeEach(() => {
+  vi.useFakeTimers({toFake:["Date"]});
+  vi.setSystemTime(new Date(2026,11,24,12));
   book = {entries:[],visible:true};
   vi.stubGlobal("matchMedia", () => ({matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()}));
   // jsdom does not implement native dialog actions.
@@ -17,11 +19,17 @@ beforeEach(() => {
       sar:100000,sar_24h_change:25,myr:120000,usd:30000}});
     if (!init.body) return Response.json(book);
     const change = JSON.parse(String(init.body));
+    if (change.action === "sync-payroll") return Response.json(book);
     if (change.action === "visibility") book.visible = change.visible;
     else if (change.action === "save") {
       change.entry.revision++;
       if (change.entry.kind === "currency-settings") book.view = change.entry;
+      else if (change.entry.kind === "salary-skip") {
+        book.skipped=[change.entry];
+        book.funds=book.funds?.filter(e=>e.id!==change.entry.id);
+      }
       else if (["salary","opening","adjustment"].includes(change.entry.kind)) {
+        book.skipped=book.skipped?.filter(e=>e.id!==change.entry.id);
         book.funds = [change.entry,...(book.funds ?? []).filter(e => e.id !== change.entry.id)];
       } else book.entries = [change.entry,...book.entries.filter(e => e.id !== change.entry.id)];
     } else {
@@ -36,6 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
   Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
   vi.unstubAllGlobals();
@@ -116,6 +125,41 @@ it("recognises investment expenses, opens the matched purchase, and reverses a d
   expect(screen.getByRole("button",{name:"SAR expenses"})).toHaveTextContent("0.00");
 },20000);
 
+it("keeps a manual price through a delayed quote and switches FX with the original account", async()=>{
+  book.investmentsEnabled = true;
+  book.entries = (["SAR","PHP"] as const).map(currency=>({
+    kind:"expense",category:"Investment",id:currency,date:"2026-11-01",title:"BTC",currency,
+    amount:40000,investment:{asset:"BTC",fill:{units:"1",price:"100",fee:"0",fx:"4"}},
+    revision:1,monthly:false,until:"",method:"Bank",reference:"",notes:""
+  }));
+  click("Expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Refresh expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  const previousFetch = fetch;
+  let deliver!:(response:Response)=>void;
+  const pending = new Promise<Response>(resolve=>{deliver=resolve;});
+  vi.stubGlobal("fetch",(url:string,init:RequestInit)=>url===priceUrl ? pending : previousFetch(url,init));
+  click("Investments");
+  click("Record sell");
+  fill("Sale price per unit (USD)","150");
+  deliver(Response.json({bitcoin:{usd:100,sar:375,php:5500,last_updated_at:Date.now()/1000}}));
+  await waitFor(()=>expect(screen.getByLabelText("SAR per USD")).toHaveValue("3.75"));
+  expect(screen.getByLabelText("Sale price per unit (USD)")).toHaveValue("150");
+  fill("Original account","PHP");
+  expect(screen.getByLabelText("PHP per USD")).toHaveValue("55");
+  expect(screen.getByLabelText("Sale price per unit (USD)")).toHaveValue("150");
+  fill("PHP per USD","");
+  click("Sell all");
+  expect(screen.getByLabelText("PHP per USD")).toHaveValue("");
+  expect(screen.getByRole("button",{name:"Save sale"})).toBeDisabled();
+  click("Use latest");
+  expect(screen.getByRole("dialog")).toHaveTextContent("PHP 5,500.00");
+  fill("Sale date","2026-12-20");
+  expect(screen.getByLabelText("Sale price per unit (USD)")).toHaveValue("");
+  expect(screen.getByLabelText("PHP per USD")).toHaveValue("");
+},25000);
+
 it("sells only the original account, shows net IN once, then restores units on deletion",async()=>{
   book.investmentsEnabled=true;
   book.entries = [{kind:"expense",category:"Investment",id:"held",date:"2020-01-01",title:"Initial BTC",
@@ -128,6 +172,13 @@ it("sells only the original account, shows net IN once, then restores units on d
   click("Investments");
   click("Record sell");
   expect(screen.getByLabelText("Original account")).toHaveValue("MYR");
+  await waitFor(()=>expect(screen.getByLabelText("Sale price per unit (USD)")).toHaveValue("30000"));
+  expect(screen.getByLabelText("MYR per USD")).toHaveValue("4");
+  fill("MYR per USD","4.2");
+  fill("Sale price per unit (USD)","125");
+  click("Use latest");
+  expect(screen.getByLabelText("Sale price per unit (USD)")).toHaveValue("30000");
+  expect(screen.getByLabelText("MYR per USD")).toHaveValue("4");
   fill("Units sold","1.000000000001");
   fill("Sale price per unit (USD)","130");
   fill("Sale fee (USD)","3");
@@ -146,6 +197,8 @@ it("sells only the original account, shows net IN once, then restores units on d
   expect(screen.getByRole("button",{name:"MYR expenses"})).toHaveTextContent("100.00");
   fireEvent.click(screen.getByText("BTC sale"));
   click("Edit");
+  expect(screen.getByLabelText("Sale price per unit (USD)")).toHaveValue("130");
+  expect(screen.queryByText("Use latest")).toBeNull();
   click("Delete");
   click("Confirm delete");
   await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
@@ -181,6 +234,39 @@ it("adds manual money in for any user, edits the source, and reverses only that 
   await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
   expect(screen.getByRole("button",{name:"MYR expenses"})).toHaveTextContent("0.00");
 },20000);
+
+it("previews November pay on December 25 without cash, allows an override, then skips the deleted month",async()=>{
+  book.payrollStart="2026-12";
+  click("Expenses");
+  const sar = () => screen.getByRole("button",{name:"SAR expenses"});
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Refresh expenses");
+  await screen.findByText("Auto · November 2026");
+  expect(screen.getByText("Due Dec 25")).toBeInTheDocument();
+  expect(sar()).not.toHaveTextContent("12,000.00");
+  expect(screen.getByText("Salary")).not.toHaveTextContent("IN");
+  click("Salary history");
+  expect(screen.getByLabelText("Payment date")).toHaveValue("2026-12-25");
+  fill("Payment date","2026-12-23");
+  fill(/^Amount received/,"11400");
+  click("Update payment");
+  await screen.findByText("Bal. 11,400.00");
+  expect(screen.getAllByText("Salary")).toHaveLength(1);
+  expect(sar()).toHaveTextContent("11,400.00");
+  click("Delete salary");
+  click("Confirm deletion");
+  await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+  click("Refresh expenses");
+  await screen.findByText("Skipped");
+  expect(screen.queryByText("Salary")).toBeNull();
+  click("Record salary");
+  fill("Payment date","2026-12-27");
+  click("Schedule payment");
+  await screen.findByText("Salary");
+  expect(book.funds).toHaveLength(1);
+  expect(book.funds?.[0]).toMatchObject({date:"2026-12-27",revision:3});
+  expect(sar()).toHaveTextContent("0.00");
+},25000);
 
 it("shows a single salary IN, cancels safely and deletes it back to zero",async()=>{
   click("Expenses");

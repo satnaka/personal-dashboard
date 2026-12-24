@@ -69,12 +69,21 @@ Use **Starting balance** in each of SAR, MYR and PHP for money already held
 before your first recorded transaction. This is a single starting amount,
 not a monthly deposit. Each closing balance becomes next month's opening.
 
-Open **Pay summary → Salary history** or **Record salary** from the SAR
-statement. The selected payment month suggests the previous work month's
-salary, overtime and night differential. Pick the actual payment date and
-amount. Recording a payment saves the estimate breakdown as a snapshot.
-For example, November earnings paid on December 26 enter SAR on December
-26 only. Edit the original payment to correct it, rather than credit it twice.
+Starting with December 2026 (or the account creation month, if later),
+SAR salary is scheduled for the 25th of the month after the work month.
+For example, the November pay summary (total salary, EXT, RDOT and night
+differential) becomes one December 25 **IN**. The scheduled amount does
+not enter available cash before payday. The first authenticated ledger sync
+on or after that date saves a snapshot using the saved shifts and pay
+settings. If several paydays were missed, each posts with its original
+date using the settings available at sync. Past deposits never reprice.
+
+In **Pay summary → Salary history** or the SAR statement, edit the date
+or amount to match the actual payment. A manual entry replaces the
+automatic payment for that work month. Existing manual payments take
+priority. Removing a salary skips that month's automatic credit, even
+after reload; use **Record salary** to add it back. Future projections
+are not saved as deposits. A read-only GET does not generate payments.
 
 The current balance counts only dated entries through today. Later bills
 and recorded pay dates appear as scheduled; future months show projections.
@@ -123,6 +132,14 @@ sale. Select the asset and the original account, then enter the quantity
 (or **Sell all**), execution price and fee in USD, and local currency per
 USD. Net proceeds (quantity × price − fee, converted once to local cents)
 appear as one **IN** transaction. The profit is not another payment.
+
+For a new sale today, **Record sell** prefills the available CoinGecko
+USD price and estimated FX (the same coin's local price divided by its
+USD price). The original currency selects SAR, MYR or PHP. If necessary,
+another fresh pair can supply FX for a manually priced asset. Edit either
+field to match the actual sale or choose **Use latest**. Market refreshes
+never overwrite typed values. Previous dates, edits and unavailable prices
+require manual values or keep the existing record.
 
 Each asset has a separate weighted average cost per source currency.
 Purchase fees are included in the cost. A partial sale releases its share

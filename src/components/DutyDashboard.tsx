@@ -62,7 +62,7 @@ export function DutyDashboard({
   const search = useRef<HTMLInputElement>(null);
   const today = toDateKey(now);
   const [expenses, setExpenses] = useState<ExpenseSelection | null>(null);
-  const book = useExpenses(user.username, toDateKey(selected).slice(0, 7), today);
+  const book = useExpenses(user.username, toDateKey(selected).slice(0, 7), today, shifts, salary);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60000);

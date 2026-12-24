@@ -17,6 +17,30 @@ export function coinFor(asset:string) {
   return COINS.find(c => c === asset || ids[c].toUpperCase() === asset);
 }
 
+// Match the decimal trade inputs without exponent notation or grouping.
+const quoteDigits = new Intl.NumberFormat("en-US",{useGrouping:false,maximumFractionDigits:12});
+function decimal(value:number) {
+  if (!Number.isFinite(value) || value<=0 || value>=1e10) return "";
+  const text = quoteDigits.format(value);
+  return text==="0" ? "" : text;
+}
+
+export function saleQuote(quotes:Quotes, asset:string, currency:Currency, now:number) {
+  const coin = coinFor(asset);
+  const fresh = (q?:Quote) => q && q.updated<=now+60_000 && now-q.updated<validFor && q.price>0 && Number.isFinite(q.price);
+  const usd = coin && quotes[coin]?.USD;
+  const price = usd && fresh(usd) ? decimal(usd.price) : "";
+  // Infer FX from two prices for the same asset and tick, never from the
+  // user's editable sale price. Another quoted pair can supply FX on its own.
+  for (const id of new Set(coin ? [coin,...COINS] : COINS)) {
+    const local = quotes[id]?.[currency], dollar = quotes[id]?.USD;
+    if (!local || !dollar || !fresh(local) || !fresh(dollar) || local.updated!==dollar.updated) continue;
+    const fx = decimal(local.price/dollar.price);
+    if (fx) return {price,fx,updated:price && usd ? Math.min(usd.updated,local.updated) : local.updated};
+  }
+  return price && usd ? {price,fx:"",updated:usd.updated} : null;
+}
+
 export function readQuotes(input:unknown, now:number): Quotes {
   const quotes:Quotes = {};
   if (!input || typeof input !== "object") return quotes;

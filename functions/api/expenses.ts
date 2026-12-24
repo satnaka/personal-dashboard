@@ -1,8 +1,9 @@
 import { getAuthenticatedUser, jsonResponse, type DashboardDatabase, type FunctionContext } from "../_shared";
+import { syncPayroll } from "../_payroll";
 import { validSettings, type InvestmentSettings } from "../../src/lib/investment";
 import {
   lastMonth, offsetMonth, validEntry, validFunding, validIdentity, validMonth, validView, type AccountView,
-  type Balances, type Change, type Funding, type Trade, type Transaction
+  validSkip, type SkippedSalary, type Balances, type Change, type Funding, type Trade, type Transaction
 } from "../../src/lib/expenses";
 
 import { replayTrades, replaceTrade } from "../../src/lib/trades";
@@ -61,9 +62,12 @@ export async function onRequest({ request, env }: FunctionContext) {
   // Use the authenticated identity, never the display name or the client header.
   const investor = user.username === "wmanwar";
   const locked = () => jsonResponse({ error: "Investments are not enabled for this account." }, 403);
-  if (request.method === "GET") {
+  const load = async (monthlySync?:number) => {
     const month = new URL(request.url).searchParams.get("month");
     if (!validMonth(month)) return invalid();
+    // Use the server clock and the same local day as the user's calendar.
+    const payrollStart = monthlySync === undefined ? undefined : await syncPayroll(db,user.id,
+      new Date(Date.now() - monthlySync * 60_000).toISOString().slice(0,10));
     // Include adjacent months for outside dates in month and week views.
     const [rows, preference, archived] = await Promise.all([
       db.prepare(
@@ -75,12 +79,14 @@ export async function onRequest({ request, env }: FunctionContext) {
     ]);
     const entries: Transaction[] = [];
     const funds: Funding[] = [];
+    const skipped: SkippedSalary[] = [];
     let settings: InvestmentSettings | undefined;
     let view: AccountView | undefined;
     const order:string[] = [];
     for (const row of rows.results) {
       const value: unknown = JSON.parse(row.payload);
       if (validView(value)) view = value;
+      else if (validSkip(value)) skipped.push(value);
       else if (validSettings(value)) {
         if (investor) settings = value;
       }
@@ -97,10 +103,12 @@ export async function onRequest({ request, env }: FunctionContext) {
       else return jsonResponse({ error: "Unable to read stored transactions." }, 500);
     }
     return jsonResponse({ entries, visible: preference?.show_calendar !== 0,
+      payrollStart, ...(skipped.length && {skipped}),
       ...(investor && {investmentsEnabled:true, settings}),
       view, ...(funds.some(f => f.kind === "adjustment") && {order}),
       ...(funds.length && {funds}), ...(archived && {archived}) });
-  }
+  };
+  if (request.method === "GET") return load();
   if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
   const origin = request.headers.get("Origin");
   if (origin && origin !== new URL(request.url).origin) return jsonResponse({ error: "Invalid origin" }, 403);
@@ -108,9 +116,13 @@ export async function onRequest({ request, env }: FunctionContext) {
   if (Number(request.headers.get("Content-Length")) > 8192) return invalid();
   const body = await request.text();
   if (new TextEncoder().encode(body).length > 8192) return invalid();
-  let change: Change;
+  let change: Change | {action:"sync-payroll"; offset:number};
   try { change = JSON.parse(body); } catch { return invalid(); }
 
+  if (change?.action === "sync-payroll") {
+    if (!Number.isInteger(change.offset) || change.offset < -840 || change.offset > 720) return invalid();
+    return load(change.offset);
+  }
   if (change?.action === "visibility" && typeof change.visible === "boolean") {
     await db.prepare(
       "INSERT INTO expense_preferences(user_id, show_calendar) VALUES (?1, ?2) " +
@@ -140,7 +152,7 @@ export async function onRequest({ request, env }: FunctionContext) {
       first = change.entry.date.slice(0, 7);
       last = lastMonth(change.entry);
     }
-  } else if (!validFunding(change.entry) && !validSettings(change.entry) && !validView(change.entry)) return invalid();
+  } else if (!validFunding(change.entry) && !validSettings(change.entry) && !validView(change.entry) && !validSkip(change.entry)) return invalid();
   const entry = change.entry;
   const trade = entry.kind==="sale" || (entry.kind==="expense" && entry.investment) ? entry : undefined;
   const guard = investor && (trade || (entry.revision > 0 && !entry.id.includes(":")))

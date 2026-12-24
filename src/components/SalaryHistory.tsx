@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { ChevronRight, Trash2 } from "lucide-react";
 import { dateLabel, monthLabel } from "../lib/calendar";
-import { calculateOvertime, parseDateKey, type DutyShift, type SalarySettings } from "../lib/duty";
+import { parseDateKey, type DutyShift, type SalarySettings } from "../lib/duty";
+import { payEstimate } from "../lib/payroll";
 import {
   daysInMonth, money, offsetMonth, parseAmount, validMonth,
   type Currency, type SalaryPayment
@@ -24,12 +25,7 @@ interface PayrollProps {
 export function SalaryHistory({ book, shifts, salary, onClose, onSaved, initial }: PayrollProps) {
   const [month, setMonth] = useState(initial ?? offsetMonth(book.month, -1));
   const original = book.payments.find(payment => payment.workMonth === month);
-  const pay = calculateOvertime(shifts, salary, parseDateKey(month + "-01"));
-  const base = Math.round(salary.totalSalary * 100);
-  const night = Math.round(pay.nightDifferential * 100);
-  const snapshot = original ?? {
-    base, night, overtime: Math.round(pay.totalPayable * 100) - base - night
-  };
+  const snapshot = original ?? payEstimate(month,shifts,salary);
   return (
     <Dialog title="Salary history" panel onClose={() => { if (!book.busy) onClose(); }}>
       <div className="pay-history">
@@ -41,7 +37,7 @@ export function SalaryHistory({ book, shifts, salary, onClose, onSaved, initial 
           onSaved={onSaved} onClose={onClose} />
         <section className="payment-list" aria-label="Payment history">
           <h3>Payment history</h3>
-          {!book.payments.length && <small>No salary recorded yet. Estimates never change your balance.</small>}
+          {!book.payments.length && <small>No salary recorded yet.</small>}
           {book.payments.map(p => (
             <button key={p.id} disabled={book.busy} aria-pressed={month === p.workMonth}
               onClick={e => {
@@ -49,7 +45,7 @@ export function SalaryHistory({ book, shifts, salary, onClose, onSaved, initial 
                 e.currentTarget.closest("dialog")?.scrollTo({top:0});
               }}>
               <span>{periodName(p.workMonth)}
-                <small>{p.date > book.today ? "Scheduled" : "Paid"} · {dateLabel(parseDateKey(p.date), {dateStyle:"medium"})}</small>
+                <small>{p.automatic && "Auto · "}{p.date > book.today ? "Scheduled" : "Paid"} · {dateLabel(parseDateKey(p.date), {dateStyle:"medium"})}</small>
               </span>
               <b>{money(p.amount)}</b><ChevronRight size={15} />
             </button>
@@ -78,6 +74,7 @@ function PaymentForm({ book, month, snapshot, original, onSaved, onClose }: Paym
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   const scheduled = date > book.today;
+  const skipped = book.skipped?.find(s=>s.id==="salary:"+month);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (book.busy || confirm) return;
@@ -87,7 +84,7 @@ function PaymentForm({ book, month, snapshot, original, onSaved, onClose }: Paym
     try {
       await book.commit({action:"save", entry:{
         kind:"salary", currency:"SAR", workMonth:month, date, amount:value,
-        id:"salary:" + month, revision: original?.revision ?? 0, base, night, overtime
+        id:"salary:" + month, revision: original?.revision ?? skipped?.revision ?? 0, base, night, overtime
       }});
       onSaved(date);
     } catch (e) { setError((e as Error).message); }
@@ -95,12 +92,14 @@ function PaymentForm({ book, month, snapshot, original, onSaved, onClose }: Paym
   async function remove() {
     if (!original || book.busy) return;
     try {
-      await book.commit({action:"remove",id:original.id,revision:original.revision});
+      await book.removePayment(original);
       onClose();
     } catch (e) { setError((e as Error).message); }
   }
   return (
     <form className="payment-form" onSubmit={save}>
+      {original?.automatic && <small>Auto · Pay summary for {periodName(month)}. Save the actual date or amount here to replace this payment.</small>}
+      {skipped && <small>Automatic pay skipped for this month. Save a payment to add it back.</small>}
       <div className="pay-slip">
         <div><span>Salary</span><b>{money(base)}</b></div>
         <div><span>Overtime</span><b>{money(overtime)}</b></div>
@@ -126,7 +125,7 @@ function PaymentForm({ book, month, snapshot, original, onSaved, onClose }: Paym
       </label>
       {error && <p className="ledger-error" role="alert">{error}</p>}
       {confirm ? <>
-        <p role="alert">Remove this payment and recalculate later balances?</p>
+        <p role="alert">Remove this payment and recalculate later balances? Automatic pay will skip this month.</p>
         <div className="duty-modal-actions">
           <button type="button" className="secondary-button" onClick={() => setConfirm(false)}>Cancel</button>
           <button type="button" className="delete-button" disabled={book.busy} onClick={remove}>Confirm removal</button>

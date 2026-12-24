@@ -41,7 +41,8 @@ export function PaySummary({ selected, salary, shifts, setSalary, onClose, book,
               <div><dt>Opening balance</dt><dd>{money(sar.opening)}</dd></div>
               {sar.adjustment !== 0 && <div><dt>Balance adjustments</dt><dd>{money(sar.adjustment)}</dd></div>}
               <div><dt>{periodName(workMonth)} pay<small>{payment ?
-                (payment.date > book.today ? "Scheduled " : "Received ") + payment.date : "Not recorded"}</small></dt>
+                (payment.automatic ? "Auto · " : "") + (payment.date > book.today ? "Scheduled " : "Received ") + payment.date :
+                book.skipped?.some(s=>s.id==="salary:"+workMonth) ? "Skipped" : "Not recorded"}</small></dt>
                 <dd>{money(sar.paid)}</dd></div>
               {sar.moneyIn > 0 && <div><dt>Other money in</dt><dd>+ {money(sar.moneyIn)}</dd></div>}
               {sar.saleIncome > 0 && <div><dt>Spot sales</dt><dd>+ {money(sar.saleIncome)}</dd></div>}
@@ -55,7 +56,7 @@ export function PaySummary({ selected, salary, shifts, setSalary, onClose, book,
         <div className="pay-total estimate">
           <span>Work month · {monthLabel(selected)}</span>
           <strong>{money(Math.round(pay.totalPayable * 100))}</strong>
-          <small>Estimate for {periodName(offsetMonth(book.month, 1))}. Only recorded payments affect your balance.</small>
+          <small>Estimate for {periodName(offsetMonth(book.month, 1))}. Salary posts on the 25th unless changed in Salary history.</small>
         </div>
         <div className="form-grid">
           <label className="form-field">Total salary (SAR)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountInvestment, initialMarket, movement, readQuotes, validFor } from "./market";
+import { accountInvestment, initialMarket, movement, readQuotes, saleQuote, validFor } from "./market";
 import { holdings } from "./holdings";
 import { blankSettings } from "./investment";
 import { statements, type Expense } from "./expenses";
@@ -13,6 +13,16 @@ const buy:Expense = {kind:"expense",id:"a",revision:1,currency:"MYR",date:"2026-
   monthly:false,until:"",category:"Investment",reference:"",notes:"",method:"Card",investment:{asset:"BTC",fill}};
 
 describe("live valuations",()=>{
+  it("quotes sale price and local currency per USD from a single fresh pair without exponent notation",()=>{
+    expect(saleQuote(quotes,"BTC","SAR",now)).toEqual({price:"100",fx:"3.75",updated:now});
+    expect(saleQuote(quotes,"BITCOIN","MYR",now)).toMatchObject({price:"100",fx:"4"});
+    expect(saleQuote(quotes,"BTC","PHP",now)).toMatchObject({price:"100",fx:"55"});
+    expect(saleQuote(quotes,"OTHER","PHP",now)).toMatchObject({price:"",fx:"55"});
+    expect(saleQuote(quotes,"BTC","SAR",now+validFor)).toBeNull();
+    const tiny = readQuotes({ripple:{...row,usd:0.00000013,sar:0.0000004875}},now);
+    expect(saleQuote(tiny,"XRP","SAR",now)).toMatchObject({price:"0.00000013",fx:"3.75"});
+    expect(saleQuote({BTC:{USD:quotes.BTC!.USD}},"BTC","MYR",now)).toMatchObject({price:"100",fx:""});
+  });
   it("credits only the funding currency, grouping by unit and not mutating cash or plans",()=>{
     const list:Expense[] = [buy, {...buy,currency:"SAR",investment:{asset:"BITCOIN",fill}},
       {...buy,investment:{asset:"ETH",fill}}, {...buy,date:"2026-12-25"}];

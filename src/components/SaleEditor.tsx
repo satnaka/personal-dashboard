@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
 import { METHODS, money, type Currency, type Sale } from "../lib/expenses";
-import { saleProceeds } from "../lib/investment";
+import { saleProceeds, type Fill } from "../lib/investment";
+import { saleQuote, type Market } from "../lib/market";
 import { dollars } from "../lib/holdings";
 import { netUsd, replayTrades, replaceTrade, symbol, unitText } from "../lib/trades";
 import type { ExpenseBook } from "../lib/useExpenses";
@@ -9,18 +10,19 @@ import { Dialog } from "./CalendarParts";
 
 interface Props {
   book:ExpenseBook;
+  market:Market;
   currency:Currency;
   original?:Sale;
   close:()=>void;
   saved:(id:string)=>void;
 }
 
-export function SaleEditor({book,currency,original,close,saved}:Props) {
+export function SaleEditor({book,market,currency,original,close,saved}:Props) {
   const [id] = useState(()=>original?.id ?? crypto.randomUUID());
   const [date,setDate] = useState(original?.date ?? book.today);
   const [asset,setAsset] = useState(original?.investment.asset ?? "");
   const [source,setSource] = useState(original?.currency ?? currency);
-  const [fill,setFill] = useState(original?.investment.fill ?? {units:"",price:"",fee:"",fx:""});
+  const [draft,setDraft] = useState<Partial<Fill>>(original?.investment.fill ?? {});
   const [method,setMethod] = useState<Sale["method"]>(original?.method ?? "Bank");
   const [notes,setNotes] = useState(original?.notes ?? "");
   const [reference,setReference] = useState(original?.reference ?? "");
@@ -36,6 +38,17 @@ export function SaleEditor({book,currency,original,close,saved}:Props) {
   const sources = lots.filter(p=>p.asset===ticker);
   const lot = sources.find(p=>p.currency===source) ?? sources[0];
   const unit = lot?.currency ?? currency;
+  const current = !original && date===book.today && !!lot;
+  const live = current ? saleQuote(market.quotes,ticker,unit,Date.now()) : null;
+  const [pinned,setPinned] = useState<typeof live>(null);
+  // Freeze the first available quote. A refresh must never silently change
+  // the settlement preview, even when the user deliberately empties a field.
+  const quote = current ? pinned ?? live : null;
+  useEffect(()=>{
+    if (live && !pinned) setPinned(live);
+  },[live,pinned]);
+  const fill:Fill = {units:draft.units ?? "",fee:draft.fee ?? "",
+    price:draft.price ?? quote?.price ?? "",fx:draft.fx ?? quote?.fx ?? ""};
   const execution = {...fill,fee:fill.fee || "0"};
   const amount = saleProceeds(execution);
   const sale:Sale|null = amount && lot && date && date<=book.today ? {
@@ -49,7 +62,7 @@ export function SaleEditor({book,currency,original,close,saved}:Props) {
   function input(key:keyof typeof fill,label:string) {
     return <label className="form-field">{label}
       <input required={key!=="fee"} inputMode="decimal" value={fill[key]} placeholder={key==="fee"?"0":"0.00"}
-        onChange={e=>setFill({...fill,[key]:e.target.value.trim().replace(",",".").replace(/^\./,"0.")})}/>
+        onChange={e=>setDraft({...draft,[key]:e.target.value.trim().replace(",",".").replace(/^\./,"0.")})}/>
     </label>;
   }
 
@@ -73,17 +86,17 @@ export function SaleEditor({book,currency,original,close,saved}:Props) {
       <div className="form-grid">
         <label className="form-field">Asset
           <select disabled={!!original || !lot} value={ticker ?? ""} onChange={e=>{
-            setAsset(e.target.value); setFill({units:"",price:"",fee:"",fx:""});
+            setAsset(e.target.value); setDraft({}); setPinned(null);
           }}>{assets.map(a=><option key={a}>{a}</option>)}</select>
         </label>
         <label className="form-field">Original account
           <select disabled={!!original || !lot} value={unit} onChange={e=>{
-            setSource(e.target.value as Currency); setFill({...fill,fx:"",units:""});
+            setSource(e.target.value as Currency); setDraft({price:draft.price,fee:draft.fee}); setPinned(null);
           }}>{sources.map(p=><option key={p.currency}>{p.currency}</option>)}</select>
         </label>
         <label className="form-field">Sale date
           <input type="date" required min="1000-01-01" max={book.today} disabled={!!original}
-            value={date} onChange={e=>{setDate(e.target.value);setFill({...fill,units:"",fx:""});}}/>
+            value={date} onChange={e=>{setDate(e.target.value);setDraft({});setPinned(null);}}/>
         </label>
         <label className="form-field">Payment method
           <select value={method} onChange={e=>setMethod(e.target.value as Sale["method"])}>
@@ -94,7 +107,7 @@ export function SaleEditor({book,currency,original,close,saved}:Props) {
       {!lot ? <small>No tracked units on this date. Check the date or record a buy with a quantity first.</small> : <>
         <div className="sale-units">
           <span>Available · <b>{unitText(lot.units)} {ticker}</b></span>
-          <button type="button" onClick={()=>setFill({...fill,units:unitText(lot.units)})}>Sell all</button>
+          <button type="button" onClick={()=>setDraft({...draft,units:unitText(lot.units)})}>Sell all</button>
         </div>
         <div className="form-grid">
           {input("units","Units sold")}
@@ -102,6 +115,20 @@ export function SaleEditor({book,currency,original,close,saved}:Props) {
           {input("fee","Sale fee (USD)")}
           {input("fx",unit+" per USD")}
         </div>
+        {!original && <div className="sale-quote">
+          <span aria-live="polite">{!current ? "Use the price and rate on the sale date." :
+            !quote ? market.status==="loading" ? "Getting CoinGecko prices…" : "No current quote. Enter the price and rate." :
+            draft.price!==undefined && draft.fx!==undefined ? "Manual price and rate" :
+            "CoinGecko · "+new Date(quote.updated).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+
+              (draft.price!==undefined ? " · Manual price" : !quote.price ? " · Enter price" : "")+
+              (draft.fx!==undefined ? " · Manual FX" : !quote.fx ? " · Enter rate" : " · Est. FX")}</span>
+          {live && (live.price && (draft.price!==undefined || live.price!==quote?.price) ||
+              live.fx && (draft.fx!==undefined || live.fx!==quote?.fx)) &&
+            <button type="button" onClick={()=>{
+              setPinned(live);
+              setDraft({...draft,price:live.price ? undefined : draft.price,fx:live.fx ? undefined : draft.fx});
+            }}>{live.price && live.fx ? "Use latest" : live.price ? "Use latest price" : "Use latest rate"}</button>}
+        </div>}
         {invalid ? <p role="alert" className="ledger-error">{invalid.id===id
           ? "Not enough units in "+unit+"."
           : "This would leave too few units for the sale on "+invalid.date+"."}</p>

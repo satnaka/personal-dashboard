@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Eye, EyeOff, Plus, RotateCw, Wallet } from "lucide-react";
-import { monthLabel, moveDate } from "../lib/calendar";
+import { dateLabel, monthLabel, moveDate } from "../lib/calendar";
 import { parseDateKey, toDateKey } from "../lib/duty";
 import { money, offsetMonth, type Adjustment, type Currency, type Transaction } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
@@ -128,8 +128,9 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
                 {active.adjustment !== 0 && <div><span>Balance adjustments</span><b>{show(active.adjustment)}</b></div>}
                 {currency === "SAR" ? <>
                   <div><span>Salary · {periodName(workMonth)}</span>
-                    <b>{payment && payment.date > book.today && period <= 0 ? "Scheduled" :
-                      payment ? show(active.paid) : "Not recorded"}</b></div>
+                    <b>{payment && payment.date > book.today && period <= 0 ?
+                      "Due "+dateLabel(parseDateKey(payment.date),{month:"short",day:"numeric"}) :
+                      payment ? show(active.paid) : book.skipped?.some(s=>s.id==="salary:"+workMonth) ? "Skipped" : "Not recorded"}</b></div>
                   <div><span>Transfers &amp; fees</span><b>− {show(active.sent + active.fees)}</b></div>
                 </> : <div><span>Transfers received</span><b>+ {show(active.received)}</b></div>}
                 {active.moneyIn > 0 && <div><span>Other money in</span><b>+ {show(active.moneyIn)}</b></div>}

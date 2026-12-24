@@ -64,12 +64,24 @@ interface Fund {
 }
 export interface SalaryPayment extends Fund {
   kind: "salary";
+  automatic?: boolean;
   currency: "SAR";
   workMonth: string;
   date: string;
   base: number;
   overtime: number;
   night: number;
+}
+// Retain only the occupied month and revision after deleting a payment.
+export interface SkippedSalary {
+  kind: "salary-skip";
+  id: string;
+  revision: number;
+}
+export function validSkip(value: unknown): value is SkippedSalary {
+  const entry = value as SkippedSalary;
+  return !!entry && entry.kind === "salary-skip" && validIdentity(entry.id,entry.revision)
+    && entry.id.startsWith("salary:") && validMonth(entry.id.slice(7));
 }
 export interface OpeningBalance extends Fund {
   kind: "opening";
@@ -94,9 +106,11 @@ export function validView(value: unknown): value is AccountView {
     && v.currencies.every(c => CURRENCIES.includes(c));
 }
 export type Funding = SalaryPayment | OpeningBalance | Adjustment;
-export type LedgerEntry = Transaction | Funding | InvestmentSettings | AccountView;
+export type LedgerEntry = Transaction | Funding | InvestmentSettings | AccountView | SkippedSalary;
 export interface Ledger {
   entries: Transaction[];
+  payrollStart?: string;
+  skipped?: SkippedSalary[];
   visible: boolean;
   funds?: Funding[];
   archived?: Balances;
@@ -204,6 +218,7 @@ export function validFunding(value: unknown): value is Funding {
     return CURRENCIES.includes(e.currency) && e.id === "opening:" + e.currency && validAmount(e.amount, 0);
   }
   return e.kind === "salary" && e.currency === "SAR" && validMonth(e.workMonth)
+    && (e.automatic === undefined || typeof e.automatic === "boolean")
     && e.id === "salary:" + e.workMonth && validDate(e.date)
     && e.date.slice(0,7) === offsetMonth(e.workMonth, 1) && validAmount(e.amount)
     && [e.base, e.overtime, e.night].every(n => validAmount(n, 0));

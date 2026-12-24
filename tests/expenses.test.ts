@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { statements, type Ledger } from "../src/lib/expenses";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { onRequest } from "../functions/api/expenses";
@@ -33,7 +34,7 @@ beforeEach(async () => {
   keys = ["", await createStoredSession(env,1), await createStoredSession(env,2)];
 });
 
-afterEach(() => db.close());
+afterEach(() => {vi.restoreAllMocks();db.close();});
 
 function request(id: number, change?: object, month = "2026-03", owner = id === 1 ? "one" : "two") {
   const headers = {
@@ -46,6 +47,38 @@ function request(id: number, change?: object, month = "2026-03", owner = id === 
 }
 
 describe("authenticated expense records", () => {
+  it("posts previous-month pay once on the 25th, catches up, and respects edits and skips",async()=>{
+    const stamp = vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-24T20:59:00Z"));
+    db.exec("UPDATE otp_sessions SET expires_at=4102444800000");
+    const payload = {version:1,theme:"light",salary:{basicSalary:8000,totalSalary:12000,currency:"SAR"},
+      shifts:[["2026-11-12","ext",2],["2026-11-19","rdot",1],["2026-11-20","night",0],["2026-12-01","ext",6]]
+        .map(([date,type,hours],i)=>({id:"s"+i,date,type,hours,nightEligible:type==="night",startTime:"01:00",endTime:"03:00"}))};
+    db.prepare("INSERT INTO dashboard_state VALUES(1,?,?)").run(JSON.stringify(payload),"2026-12");
+    const sync = async(id=1):Promise<Ledger> => (await request(id,{action:"sync-payroll",offset:-180},"2027-01")).json();
+    expect((await sync()).funds).toBeUndefined();
+    expect((await request(1,{action:"sync-payroll",offset:-900})).status).toBe(400);
+    stamp.mockReturnValue(Date.parse("2026-12-24T21:00:00Z"));
+    const [a,b] = await Promise.all([sync(),sync()]);
+    expect(a.funds).toHaveLength(1);
+    expect(a.funds).toEqual(b.funds);
+    expect(a.funds![0]).toMatchObject({workMonth:"2026-11",date:"2026-12-25",base:1200000,
+      night:4500,overtime:25000,amount:1229500,revision:1,automatic:true});
+    expect((await sync(2)).funds).toBeUndefined();
+    const save = (record:object) => request(1,{action:"save",entry:record});
+    expect((await save({...a.funds![0],automatic:undefined,date:"2026-12-27",amount:1100000})).status).toBe(200);
+    const adjusted = await sync();
+    expect(statements(adjusted,"2026-12","2026-12-25")[0].balance).toBe(0);
+    expect(statements(adjusted,"2026-12","2026-12-27")[0].balance).toBe(1100000);
+    stamp.mockReturnValue(Date.parse("2027-02-25T12:00:00Z"));
+    const later = await sync();
+    expect(later.funds).toHaveLength(3);
+    expect(statements(later,"2027-01","2027-02-25")[0]).toMatchObject({opening:1100000,paid:1250000,balance:2350000});
+    expect((await save({kind:"salary-skip",id:"salary:2026-12",revision:1})).status).toBe(200);
+    const after = await sync();
+    expect(after.funds).toHaveLength(2);
+    expect(after.skipped).toEqual([{kind:"salary-skip",id:"salary:2026-12",revision:2}]);
+    expect(statements(after,"2027-02","2027-02-25")[0].opening).toBe(1100000);
+  });
   it("guards inventory across concurrent sales, historical edits, and deleting a linked buy",async()=>{
     db.exec("UPDATE users SET username='wmanwar' WHERE id=1");
     const owner = (change?:object)=>request(1,change,"2026-03","wmanwar");

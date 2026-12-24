@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { DutyShift, SalarySettings } from "./duty";
+import { automaticPay, pendingMonths } from "./payroll";
 import { CURRENCIES, calendarTotals, statements, type Change, type Trade, type Ledger, type LedgerEntry, type SalaryPayment, type OpeningBalance } from "./expenses";
 
-async function request<T>(username: string, month: string, change?: Change): Promise<T> {
+async function request<T>(username: string, month: string, change: Change | {action:"sync-payroll";offset:number}): Promise<T> {
   const res = await fetch("/api/expenses?month=" + month, {
-    method: change ? "POST" : "GET",
+    method: "POST",
     credentials: "same-origin", cache: "no-store",
     headers: { "Content-Type": "application/json", "X-Dashboard-User": username },
-    body: change && JSON.stringify(change)
+    body: JSON.stringify(change)
   });
   const result = await res.json();
   if (!res.ok) throw new Error(result.error || "Expenses unavailable. Please retry.");
   return result;
 }
 
-export function useExpenses(username: string, month: string, today: string) {
+export function useExpenses(username: string, month: string, today: string, shifts:DutyShift[], salary:SalarySettings) {
   const [ledger, setLedger] = useState<(Ledger & { key: string }) | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -33,13 +35,13 @@ export function useExpenses(username: string, month: string, today: string) {
     let active = true;
     setError("");
     setLedger(null);
-    request<Ledger>(username, month).then(book => {
+    request<Ledger>(username, month, {action:"sync-payroll",offset:new Date().getTimezoneOffset()}).then(book => {
       if (active) setLedger({ ...book, key });
     }).catch(err => {
       if (active) setError(err.message || "Could not load expenses.");
     });
     return () => { active = false; };
-  }, [key, username, month, refresh]);
+  }, [key, username, month, refresh, today]);
 
   async function commit(change: Change) {
     if (!data || busy) throw new Error("Please wait for expenses to load.");
@@ -60,8 +62,10 @@ export function useExpenses(username: string, month: string, today: string) {
         const order = !saved ? ids.filter(key => key !== id) : ids.includes(id) ? ids : [id,...ids];
         if (id.includes(":")) {
           const funds = (current.funds ?? []).filter(entry => entry.id !== id);
+          const skipped = (current.skipped ?? []).filter(entry => entry.id !== id);
+          if (saved?.kind === "salary-skip") skipped.push(saved);
           if (saved?.kind === "salary" || saved?.kind === "opening" || saved?.kind === "adjustment") funds.unshift(saved);
-          return { ...current, funds, order };
+          return { ...current, funds, skipped, order };
         }
         const entries = current.entries.filter(entry => entry.id !== id);
         if (saved?.kind === "expense" || saved?.kind === "sale" || saved?.kind === "transfer" || saved?.kind === "credit") {
@@ -81,9 +85,26 @@ export function useExpenses(username: string, month: string, today: string) {
       .catch(err => setError(err.message || "Could not update calendar."));
   }
 
-  const accounts = useMemo(() => statements(data ?? { entries: [], visible: true }, month, today), [data, month, today]);
-  const payments = (data?.funds ?? []).filter((e): e is SalaryPayment => e.kind === "salary")
+  // Only future paydays are provisional. Posted salaries are immutable snapshots
+  // until manually edited; the statement cutoff excludes scheduled cash.
+  const ledgerWithPay = useMemo(() => {
+    if (!data?.payrollStart) return data;
+    const current = today.slice(0,7);
+    const first = current < data.payrollStart ? data.payrollStart : current;
+    const taken = new Set([...(data.funds ?? []),...(data.skipped ?? [])].map(e=>e.id));
+    const months = pendingMonths(first,(month>current?month:current)+"-31",taken);
+    const future = automaticPay(months,shifts,salary).filter(p=>p.date>today);
+    return {...data,funds:[...(data.funds ?? []),...future]};
+  },[data,month,today,shifts,salary]);
+  const accounts = useMemo(() => statements(ledgerWithPay ?? { entries: [], visible: true }, month, today), [ledgerWithPay, month, today]);
+  const payments = (ledgerWithPay?.funds ?? []).filter((e): e is SalaryPayment => e.kind === "salary")
     .sort((a,b) => b.date.localeCompare(a.date));
+  function removePayment(payment:SalaryPayment) {
+    const {id,revision,date} = payment;
+    return data?.payrollStart && date.slice(0,7)>=data.payrollStart
+      ? commit({action:"save",entry:{id,revision,kind:"salary-skip"}})
+      : commit({action:"remove",id,revision});
+  }
   const openings = (data?.funds ?? []).filter((e): e is OpeningBalance => e.kind === "opening");
   const currencies = data?.view?.currencies ?? [...CURRENCIES];
   const includeInvestments = !!data?.investmentsEnabled && data.view?.includeInvestments === true;
@@ -100,6 +121,7 @@ export function useExpenses(username: string, month: string, today: string) {
   const investments = useMemo(() => (data?.entries ?? []).filter((e): e is Trade => e.kind === "sale" || e.kind === "expense" && !!e.investment)
     .sort((a,b) => b.date.localeCompare(a.date)), [data]);
   return { accounts, days, sar: accounts[0], payments, openings, today, month, ready: !!data, visible: !!data?.visible,
+    removePayment, skipped:data?.skipped, payrollStart:data?.payrollStart,
     error, busy, toggle, reload, commit, investments, settings:data?.settings, investmentsEnabled:data?.investmentsEnabled === true,
     currencies, view:data?.view, saveView, includeInvestments, toggleInvestments, hidden, setHidden, receipt };
 }

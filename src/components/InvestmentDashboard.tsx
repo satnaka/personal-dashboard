@@ -97,7 +97,7 @@ export function InvestmentDashboard({book,currency,focus,back,hidden,toggle,mark
         onSaved={entry => {
           setEditing(null); setView("Portfolio"); setSelected(entry.id); setFilter(""); document.documentElement.scrollTop = 0;
         }} />}
-      {sale && <SaleEditor original={sale==="new" ? undefined : sale} currency={currency} book={book}
+      {sale && <SaleEditor original={sale==="new" ? undefined : sale} currency={currency} book={book} market={market}
         close={()=>setSale(null)} saved={id=>{setSale(null);setSelected(id);setFilter("");document.documentElement.scrollTop=0;}}/>}
       {options && <InvestmentSettingsEditor book={book} settings={settings} onClose={() => setOptions(false)} />}
     </div>

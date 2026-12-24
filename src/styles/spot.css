@@ -115,7 +115,8 @@
 .sale-form details label { margin-top:12px }
 .sale-units,.settlement div { display:flex; align-items:baseline; justify-content:space-between; gap:6px; flex-wrap:wrap }
 .sale-units { font-size:13px; overflow-wrap:anywhere }
-.sale-units button { color:var(--blue); padding:5px 0; font-weight:550 }
+.sale-units button,.sale-quote button { color:var(--blue); padding:5px 0; font-weight:550 }
+.sale-quote { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 8px; color:var(--muted); font-size:12px; min-height:26px; margin-top:-8px }
 .settlement { display:grid; gap:8px; background:var(--side); border-radius:16px; padding:16px; font-size:13px }
 .settlement b { font-weight:500 }
 .settlement div:nth-child(4) { padding-top:10px; border-top:1px solid var(--line) }

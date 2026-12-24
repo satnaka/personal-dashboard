@@ -31,7 +31,7 @@ interface Props {
 function category({entry, value}: StatementRow) {
   if (entry.kind === "adjustment") return "Manual correction";
   if (entry.kind === "expense" && entry.investment) return "Investment · " + entry.investment.asset;
-  if (entry.kind === "salary") return "Work month · " + periodName(entry.workMonth);
+  if (entry.kind === "salary") return (entry.automatic ? "Auto · " : "Work month · ") + periodName(entry.workMonth);
   if (entry.kind === "sale") return "Spot sale · " + entry.investment.asset;
   if (entry.kind === "credit") return entry.source === entry.title ? "Money in" : entry.source;
   if (entry.kind === "expense") return entry.category + (entry.monthly ? " · Monthly" : "");
@@ -44,7 +44,7 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add, 
   async function deleteSalary() {
     if (!deleting || book.busy) return;
     try {
-      await book.commit({action:"remove",id:deleting.id,revision:deleting.revision});
+      await book.removePayment(deleting);
       setDeleting(null);
     } catch (err) { setError((err as Error).message); }
   }
@@ -144,7 +144,7 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add, 
             <br/>Payment date: {dateLabel(parseDateKey(deleting.date), {dateStyle:"medium"})}</p>
           <strong>Cash balance after deletion: {hidden ? masked : money(account.balance -
             (account.items.find(r => r.entry.id === deleting.id)?.scheduled ? 0 : deleting.amount))}</strong>
-          <small>This removes the payment from salary history and recalculates later balances. Your shifts and salary settings stay unchanged.</small>
+          <small>This removes the payment and recalculates later balances. Automatic pay will skip this month. Your shifts and salary settings stay unchanged.</small>
           {error && <p role="alert" className="ledger-error">{error}</p>}
           <div className="duty-modal-actions">
             <button className="secondary-button" disabled={book.busy} onClick={() => setDeleting(null)}>Cancel</button>
