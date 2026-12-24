@@ -80,4 +80,23 @@ describe("authenticated expense records", () => {
       expect(result.entries).toHaveLength(month === "2026-05" ? 0 : 1);
     }
   });
+  it("loads isolated pay history and opening balances and aggregates expired transactions once", async () => {
+    const salary = {kind:"salary", workMonth:"2026-11", id:"salary:2026-11", date:"2026-12-26",
+      amount:550000, base:500000, night:5000, overtime:45000, currency:"SAR", revision:0};
+    const opening = {kind:"opening", id:"opening:SAR", amount:35000, currency:"SAR", revision:0};
+    const save = (e:object) => request(1, {action:"save", entry:e});
+    expect((await save({...salary,date:"2026-11-28"})).status).toBe(400);
+    expect((await save({...salary,id:"salary:another"})).status).toBe(400);
+    expect((await save(salary)).status).toBe(200);
+    expect((await save(salary)).status).toBe(409);
+    expect((await save(opening)).status).toBe(200);
+    expect((await save({...entry,date:"2025-12-26",until:"2026-02",amount:1000})).status).toBe(200);
+    expect((await save({...entry,id:"t",kind:"transfer",currency:"SAR",destination:"PHP",received:15000,
+      amount:1000,fee:25})).status).toBe(200);
+    expect(await (await request(1,undefined,"2027-01")).json()).toMatchObject({
+      archived:{SAR:-1025,PHP:15000,MYR:-3000}, entries:[],
+      funds:[{...opening, revision:1},{...salary,revision:1}]
+    });
+    expect(await (await request(2,undefined,"2027-01")).json()).toEqual({entries:[],visible:true});
+  });
 });

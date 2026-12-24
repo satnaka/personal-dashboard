@@ -1,7 +1,29 @@
 import { getAuthenticatedUser, jsonResponse, type FunctionContext } from "../_shared";
 import {
-  lastMonth, offsetMonth, validEntry, validIdentity, validMonth, type Change
+  lastMonth, offsetMonth, validEntry, validFunding, validIdentity, validMonth,
+  type Balances, type Change, type Funding, type Transaction
 } from "../../src/lib/expenses";
+
+// Compress closed periods into three carry amounts. No notes or merchant data
+// from old transactions need to cross the network to show a current balance.
+const archiveSQL = `
+  WITH closed AS (
+    SELECT json_extract(payload, '$.currency') AS currency,
+           json_extract(payload, '$.amount') AS amount,
+           CASE WHEN json_extract(payload, '$.kind') = 'transfer'
+                THEN json_extract(payload, '$.fee') ELSE 0 END AS fee,
+           CASE WHEN json_extract(payload, '$.kind') = 'transfer'
+                THEN json_extract(payload, '$.destination') END AS destination,
+           json_extract(payload, '$.received') AS received,
+           1 + 12 * (substr(last_month,1,4) - substr(first_month,1,4))
+             + substr(last_month,6,2) - substr(first_month,6,2) AS months
+    FROM expense_entries WHERE user_id = ?1 AND last_month < ?2
+  )
+  SELECT
+    SUM(CASE WHEN currency = 'SAR' THEN -amount * months - fee ELSE 0 END) AS SAR,
+    SUM(CASE WHEN currency = 'MYR' THEN -amount * months WHEN destination = 'MYR' THEN received ELSE 0 END) AS MYR,
+    SUM(CASE WHEN currency = 'PHP' THEN -amount * months WHEN destination = 'PHP' THEN received ELSE 0 END) AS PHP
+  FROM closed HAVING COUNT(*) > 0`;
 
 const invalid = () => jsonResponse({ error: "Check your transaction details." }, 400);
 const conflict = () => jsonResponse({ error: "This record changed. Close and refresh Expenses before trying again." }, 409);
@@ -18,16 +40,24 @@ export async function onRequest({ request, env }: FunctionContext) {
     const month = new URL(request.url).searchParams.get("month");
     if (!validMonth(month)) return invalid();
     // Include adjacent months for outside dates in month and week views.
-    const [rows, preference] = await Promise.all([
+    const [rows, preference, archived] = await Promise.all([
       db.prepare(
         "SELECT payload FROM expense_entries WHERE user_id = ?1 AND last_month >= ?2 AND first_month <= ?3 ORDER BY rowid DESC"
       ).bind(user.id, offsetMonth(month, -1), offsetMonth(month, 1)).all<{ payload: string }>(),
       db.prepare("SELECT show_calendar FROM expense_preferences WHERE user_id = ?1")
-        .bind(user.id).first<{ show_calendar: number }>()
+        .bind(user.id).first<{ show_calendar: number }>(),
+      db.prepare(archiveSQL).bind(user.id, offsetMonth(month, -1)).first<Balances>()
     ]);
-    const entries = rows.results.map(row => JSON.parse(row.payload));
-    if (!entries.every(validEntry)) return jsonResponse({ error: "Unable to read stored transactions." }, 500);
-    return jsonResponse({ entries, visible: preference?.show_calendar !== 0 });
+    const entries: Transaction[] = [];
+    const funds: Funding[] = [];
+    for (const row of rows.results) {
+      const value: unknown = JSON.parse(row.payload);
+      if (validEntry(value)) entries.push(value);
+      else if (validFunding(value)) funds.push(value);
+      else return jsonResponse({ error: "Unable to read stored transactions." }, 500);
+    }
+    return jsonResponse({ entries, visible: preference?.show_calendar !== 0,
+      ...(funds.length && {funds}), ...(archived && {archived}) });
   }
   if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
   const origin = request.headers.get("Origin");
@@ -52,7 +82,14 @@ export async function onRequest({ request, env }: FunctionContext) {
     ).bind(user.id, change.id, change.revision).first();
     return removed ? jsonResponse({ removed: change.id }) : conflict();
   }
-  if (change?.action !== "save" || !validEntry(change.entry)) return invalid();
+  if (change?.action !== "save") return invalid();
+  // Opening balances and pay history must be available in every month.
+  // Their reserved keys enforce one payment per work month per user.
+  let first = "0000-01", last = "9999-12";
+  if (validEntry(change.entry)) {
+    first = change.entry.date.slice(0, 7);
+    last = lastMonth(change.entry);
+  } else if (!validFunding(change.entry)) return invalid();
   const entry = change.entry;
   const next = { ...entry, revision: entry.revision + 1 };
   const sql = entry.revision === 0
@@ -60,7 +97,7 @@ export async function onRequest({ request, env }: FunctionContext) {
       "VALUES (?1, ?2, ?3, ?4, ?5, ?6 + 1) ON CONFLICT(user_id, id) DO NOTHING RETURNING id"
     : "UPDATE expense_entries SET first_month = ?3, last_month = ?4, payload = ?5, revision = ?6 + 1 " +
       "WHERE user_id = ?1 AND id = ?2 AND revision = ?6 RETURNING id";
-  const saved = await db.prepare(sql).bind(user.id, entry.id, entry.date.slice(0, 7),
-    lastMonth(entry), JSON.stringify(next), entry.revision).first();
+  const saved = await db.prepare(sql).bind(user.id, entry.id, first, last,
+    JSON.stringify(next), entry.revision).first();
   return saved ? jsonResponse({ entry: next }) : conflict();
 }

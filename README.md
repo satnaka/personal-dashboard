@@ -56,11 +56,32 @@ count in each matching month, including future months, and dates like the
 31st use the last day of shorter months. Edits and deletion affect the whole
 series. Set the last month to stop future entries while retaining the past.
 
-**Record transfer** records SAR sent, an additional SAR fee and the actual
-amount received in MYR or PHP. No external transfer or exchange-rate service
-is involved. Pay after transfers = estimated payable − SAR sent − fees.
-Left after expenses further subtracts only SAR expenses. The other accounts
-show receipts minus expenses for that month, not cumulative bank balances.
+**Record transfer** records SAR sent, a separate SAR fee and a destination
+of MYR or PHP. Enter the destination currency per 1 SAR (up to eight decimal
+places) to calculate the receipt, or type the actual amount received to
+override it. The last edited field controls the calculation. A manual rate
+is saved with that transfer; an inferred rate is for display only. The fee
+is not converted. No external transfer or exchange-rate service is involved.
+
+## Account statements and pay history
+
+Use **Starting balance** in each of SAR, MYR and PHP for money already held
+before your first recorded transaction. This is a single starting amount,
+not a monthly deposit. Each closing balance becomes next month's opening.
+
+Open **Pay summary → Salary history** or **Record salary** from the SAR
+statement. The selected payment month suggests the previous work month's
+salary, overtime and night differential. Pick the actual payment date and
+amount. Recording a payment saves the estimate breakdown as a snapshot.
+For example, November earnings paid on December 26 enter SAR on December
+26 only. Edit the original payment to correct it, rather than credit it twice.
+
+The current balance counts only dated entries through today. Later bills
+and recorded pay dates appear as scheduled; future months show projections.
+Transfers subtract the SAR principal and fee and add the recorded receipt
+in the other currency. Filtering the log does not change running balances.
+Opening amounts and payments use account-scoped keys in the existing D1
+expense table. No additional migration is required after 0004.
 
 Apply `migrations/0004_expenses.sql` after 0001–0003, before deploying the
 expense-enabled Pages release. The authenticated `/api/expenses` endpoint

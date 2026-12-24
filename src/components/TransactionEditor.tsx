@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
 import {
-  CATEGORIES, CURRENCIES, METHODS, money, parseAmount, validEntry,
+  CATEGORIES, CURRENCIES, METHODS, convertTransfer, money, parseAmount, validEntry,
   type Category, type Currency, type Destination, type Transaction
 } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
@@ -32,13 +32,21 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
   const [start, setStart] = useState(original?.date ?? date);
   const [amount, setAmount] = useState(decimal(original?.amount));
   const [fee, setFee] = useState(decimal(sent?.fee));
-  const [received, setReceived] = useState(decimal(sent?.received));
+  // Only the last edited field is authoritative. Never turn an inferred rate
+  // back into a quote when opening a receipt that only has a received amount.
+  const [quote, setQuote] = useState({
+    byRate: !!sent?.exchangeRate,
+    input: sent?.exchangeRate ?? decimal(sent?.received)
+  });
   const [monthly, setMonthly] = useState(expense?.monthly ?? false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   const minor = parseAmount(amount);
   const cost = parseAmount(fee.trim() || "0");
-  const credit = parseAmount(received);
+  const rate = quote.byRate ? quote.input.trim().replace(",", ".").replace(/^\./, "0.") : "";
+  const credit = quote.byRate ? convertTransfer(minor ?? 0, rate) : parseAmount(quote.input);
+  const impliedRate = !quote.byRate && minor && credit
+    ? (credit / minor).toFixed(8).replace(/\.?0+$/, "") : "";
 
   async function remove() {
     if (!original) return;
@@ -53,6 +61,10 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
     if (confirm || book.busy) return;
     const form = new FormData(event.currentTarget);
     const read = (key: string) => String(form.get(key) ?? "").trim();
+    if (transfer && minor && quote.byRate && !credit) {
+      setError("Enter a positive rate with up to 8 decimals. The amount received must be between 0.01 and 99,999,999.99 " + to + ".");
+      return;
+    }
     if (!minor || (transfer && (!credit || cost === null))) {
       setError("Use positive amounts with up to 8 digits and 2 decimals. A fee can be zero.");
       return;
@@ -62,7 +74,8 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
       method: read("method") as Transaction["method"], reference: read("reference"), notes: read("notes")
     };
     const entry: Transaction = transfer
-      ? { ...common, kind: "transfer", currency: "SAR", destination: to, received: credit!, fee: cost! }
+      ? { ...common, kind: "transfer", currency: "SAR", destination: to, received: credit!, fee: cost!,
+          ...(quote.byRate && { exchangeRate: rate }) }
       : { ...common, kind: "expense", currency: unit, category: read("category") as Category,
           monthly, until: monthly ? read("until") : "" };
     if (!validEntry(entry)) {
@@ -98,12 +111,28 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
             </label>
           )}
           {transfer && <>
+            <label className="form-field transfer-rate" data-currency={to}>
+              Exchange rate
+              <span className="rate-quote">
+                <span aria-hidden="true">1 SAR {impliedRate ? "≈" : "="}</span>
+                <input aria-label="Exchange rate" aria-describedby="rate-help" inputMode="decimal"
+                  placeholder="Enter rate" value={quote.byRate ? quote.input : impliedRate}
+                  onChange={e => setQuote({ byRate: true, input: e.target.value })} />
+                <b aria-hidden="true">{to}</b>
+              </span>
+              <small id="rate-help">Enter the rate in {to} per SAR or the amount received.</small>
+            </label>
             <label className="form-field">Amount received
-              <input required inputMode="decimal" placeholder="0.00" value={received}
-                onChange={e => setReceived(e.target.value)} />
+              <input required={!quote.byRate} inputMode="decimal" placeholder="0.00"
+                value={quote.byRate ? decimal(credit ?? undefined) : quote.input}
+                onChange={e => setQuote({ byRate: false, input: e.target.value })} />
             </label>
             <label className="form-field">Received in
-              <select value={to} onChange={e => setTo(e.target.value as Destination)}>
+              <select value={to} onChange={e => {
+                setTo(e.target.value as Destination);
+                setQuote({ byRate: false, input: "" });
+                setError("");
+              }}>
                 <option>MYR</option><option>PHP</option>
               </select>
             </label>
@@ -111,8 +140,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
         </div>
         {transfer && <div className="remit-note" aria-live="polite">
           <strong>{minor && cost !== null ? money(minor + cost) + " deducted from pay" : "Transfer record only"}</strong>
-          <small>{minor && credit ? "1 SAR = " + (credit / minor).toFixed(4) + " " + to + " before fees. " : ""}
-            No money will be sent.</small>
+          <small>Fees are not converted. No money will be sent.</small>
         </div>}
         <label className="form-field">{transfer ? "Recipient" : "Name or merchant"}
           <input name="title" required maxLength={100} defaultValue={original?.title}

@@ -18,6 +18,7 @@ function dailyExpenses(items: Posting[], month: string) {
 }
 
 interface AccountsProps {
+  period: number;
   accounts: Account[];
   currency: Currency;
   month: string;
@@ -25,7 +26,7 @@ interface AccountsProps {
   choose: (currency: Currency) => void;
 }
 
-export function CurrencyAccounts({ accounts, currency, month, hidden, choose }: AccountsProps) {
+export function CurrencyAccounts({ accounts, currency, month, hidden, choose, period }: AccountsProps) {
   const rail = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = rail.current!;
@@ -35,7 +36,7 @@ export function CurrencyAccounts({ accounts, currency, month, hidden, choose }: 
   return (
     <div className="currency-rail" ref={rail} role="group" aria-label="Expense accounts">
       {accounts.map(a => {
-        const daily = dailyExpenses(a.items, month);
+        const daily = dailyExpenses(a.items.filter(item => !item.scheduled), month);
         const groups = Array.from({length: 8}, (_, i) =>
           daily.slice(i * 4, i * 4 + 4).reduce((sum,n) => sum + n, 0));
         const max = Math.max(1, ...groups);
@@ -45,8 +46,10 @@ export function CurrencyAccounts({ accounts, currency, month, hidden, choose }: 
             aria-label={a.currency + " expenses"} onClick={() => choose(a.currency)}>
             <span className="rail-unit"><b>{a.currency}</b> {names[a.currency]}
               {active && <Check size={15} />}</span>
-            <strong>{hidden ? masked : amountText(a.spent)}</strong>
-            <small>Monthly expenses</small>
+            <strong className={!hidden && amountText(a.balance).length > 9 ? "long-balance" : undefined}>
+              {hidden ? masked : amountText(a.balance)}
+            </strong>
+            <small>{period < 0 ? "Closing balance" : period > 0 ? "Projected balance" : "Available balance"}</small>
             <span className="mini-bars" aria-hidden="true">
               {groups.map((value,i) => <i key={i}>
                 {!hidden && value > 0 && <i style={{height: Math.max(6, 100 * value / max) + "%"}} />}
@@ -70,13 +73,13 @@ interface ChartProps {
 export function SpendingChart({ account, hidden, month, day, chooseDay }: ChartProps) {
   const [preview, setPreview] = useState("");
   const [showCategories, setShowCategories] = useState(false);
-  const daily = dailyExpenses(account.items, month);
+  const daily = dailyExpenses(account.items.filter(item => !item.scheduled), month);
   const max = Math.max(1, ...daily);
   const current = preview.startsWith(month) ? preview : day;
   const index = Number(current.slice(8)) - 1;
   const totals = new Map<string, number>();
-  account.items.forEach(({entry, value}) => {
-    if (entry.kind === "expense") totals.set(entry.category, (totals.get(entry.category) ?? 0) - value);
+  account.items.forEach(({entry, value, scheduled}) => {
+    if (!scheduled && entry.kind === "expense") totals.set(entry.category, (totals.get(entry.category) ?? 0) - value);
   });
   const categories = [...totals].sort((a,b) => b[1] - a[1]);
   return (

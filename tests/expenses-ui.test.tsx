@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DutyDashboard } from "../src/components/DutyDashboard";
 import { DEFAULT_SALARY_SETTINGS } from "../src/lib/duty";
-import type { Ledger } from "../src/lib/expenses";
+import { offsetMonth, type Ledger } from "../src/lib/expenses";
 
 let book: Ledger;
 beforeEach(() => {
@@ -17,8 +17,13 @@ beforeEach(() => {
     if (change.action === "visibility") book.visible = change.visible;
     else if (change.action === "save") {
       change.entry.revision++;
-      book.entries = [change.entry,...book.entries.filter(e => e.id !== change.entry.id)];
-    } else book.entries = book.entries.filter(e => e.id !== change.id);
+      if (["salary","opening"].includes(change.entry.kind)) {
+        book.funds = [change.entry,...(book.funds ?? []).filter(e => e.id !== change.entry.id)];
+      } else book.entries = [change.entry,...book.entries.filter(e => e.id !== change.entry.id)];
+    } else {
+      book.entries = book.entries.filter(e => e.id !== change.id);
+      book.funds = book.funds?.filter(e => e.id !== change.id);
+    }
     return Response.json(change);
   }));
   render(<DutyDashboard user={{username:"demo",displayName:"Test"}} theme="light"
@@ -32,7 +37,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 const click = (name:string) => fireEvent.click(screen.getByRole("button",{name}));
-const fill = (label:string, value:string) => fireEvent.change(screen.getByLabelText(label),{target:{value}});
+const fill = (label:string | RegExp, value:string) => fireEvent.change(screen.getByLabelText(label),{target:{value}});
+
+it("keeps opening balances separate and records the previous month's actual deposit instead of the estimate", async () => {
+  click("Expenses");
+  await screen.findByRole("button",{name:"MYR expenses"});
+  click("MYR expenses");
+  click("Starting balance");
+  fill(/^Starting balance \(MYR\)/, "425.75");
+  click("Save starting balance");
+  await waitFor(() => expect(screen.getByRole("button",{name:"MYR expenses"})).toHaveTextContent("425.75"));
+  expect(screen.getByRole("button",{name:"SAR expenses"})).toHaveTextContent("0.00");
+  click("Pay summary");
+  click("Salary history");
+  const date = (screen.getByLabelText("Payment date") as HTMLInputElement).value;
+  const workMonth = offsetMonth(date.slice(0,7),-1);
+  expect(screen.getByLabelText("Work month")).toHaveValue(workMonth);
+  expect(screen.getByLabelText(/^Amount received/)).toHaveValue("12000.00");
+  fill("Payment date", date.slice(0,7) + "-01");
+  fill(/^Amount received/, "11800.25");
+  click("Confirm payment");
+  await screen.findByText("Bal. 11,800.25");
+  expect(book.funds?.[0]).toMatchObject({kind:"salary",workMonth,amount:1180025,base:1200000});
+  click("Next month");
+  expect(await screen.findByRole("button",{name:"SAR expenses"})).toHaveTextContent("11,800.25");
+  expect(screen.getByRole("button",{name:"MYR expenses"})).toHaveTextContent("425.75");
+},20000);
 
 it("logs a recurring bill, persists visibility and opens the correct day and currency", async () => {
   click("Expenses");
@@ -59,9 +89,44 @@ it("logs a recurring bill, persists visibility and opens the correct day and cur
   expect(screen.getByText("Internet")).toBeInTheDocument();
 },15000);
 
+it("quotes in the selected currency, preserves the manual rate, and accepts an actual receipt instead", async () => {
+  click("Expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Record transfer");
+  fill("Sent (SAR)","1000");
+  fill("Fee (SAR)","5");
+  fill("Recipient","Home");
+  fill("Exchange rate","1,17");
+  expect(screen.getByLabelText("Amount received")).toHaveValue("1170.00");
+  fill("Received in","PHP");
+  expect(screen.getByLabelText("Exchange rate")).toHaveValue("");
+  expect(screen.getByLabelText("Amount received")).toHaveValue("");
+  fill("Exchange rate","15.12345678");
+  fill("Sent (SAR)","100");
+  expect(screen.getByLabelText("Amount received")).toHaveValue("1512.35");
+  click("Save transfer");
+  await screen.findByText("Home");
+  expect(book.entries[0]).toMatchObject({destination:"PHP", exchangeRate:"15.12345678",received:151235,fee:500});
+  click("PHP expenses");
+  fireEvent.click(screen.getByText("Home"));
+  expect(screen.getByLabelText("Exchange rate")).toHaveValue("15.12345678");
+  fill("Amount received","1500");
+  expect(screen.getByLabelText("Exchange rate")).toHaveValue("15");
+  click("Save changes");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(book.entries).toHaveLength(1);
+  expect(book.entries[0]).toMatchObject({received:150000});
+  expect(book.entries[0]).not.toHaveProperty("exchangeRate");
+},15000);
+
 it("updates salary exactly once for a transfer and restores it on deletion", async () => {
   click("Expenses");
   await screen.findByRole("button",{name:"SAR expenses"});
+  click("Record salary");
+  const date = (screen.getByLabelText("Payment date") as HTMLInputElement).value;
+  fill("Payment date",date.slice(0,7) + "-01");
+  click("Confirm payment");
+  await screen.findByText("Salary");
   click("Record transfer");
   fill("Sent (SAR)","1000");
   fill("Fee (SAR)","5");

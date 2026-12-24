@@ -65,6 +65,18 @@
   background:var(--bg); color:var(--text); padding:0 9px; font:inherit; font-weight:400; height:42px;
 }
 .transaction-form > .form-field { min-width:0 }
+.transfer-rate { grid-column:1 / -1 }
+.rate-quote {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px;
+  padding:0 13px; border-radius:11px; border:1px solid var(--stroke); color:var(--muted);
+  box-shadow:var(--shadow); font-variant-numeric:tabular-nums;
+}
+.rate-quote b { color:var(--unit) }
+.rate-quote input, .rate-quote input:focus {
+  height:40px; padding:0; border:0; border-radius:0; box-shadow:none; color:var(--text);
+  font-weight:500; font-variant-numeric:tabular-nums;
+}
+.rate-quote:focus-within { border-color:var(--unit); box-shadow:0 0 0 3px var(--hover) }
 .remit-note { display:grid; gap:4px; padding:12px 14px; border-radius:12px; background:var(--hover); font-size:13px }
 .ledger-error,.expense-error { font-size:13px; color:var(--danger) }
 .expense-error { display:flex; align-items:center; gap:10px; padding:12px 0 }
@@ -113,8 +125,6 @@
   gap:clamp(26px,4vw,58px); margin-top:32px;
 }
 .ledger-columns > div { min-width:0 }
-.expense-balance { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; padding-bottom:23px; border-bottom:1px solid var(--line) }
-.expense-balance strong { display:block; font-size:clamp(15px,1.6vw,20px); letter-spacing:-.04em; margin-top:5px; overflow-wrap:anywhere }
 .spend-chart { padding-block:22px; border-bottom:1px solid var(--line); margin-bottom:18px }
 .chart-total { justify-content:space-between; margin-bottom:5px }
 .spend-chart > strong { font-size:24px; letter-spacing:-.04em }
@@ -188,8 +198,6 @@
   .currency-rail button:focus-visible { outline-offset:-4px }
   .currency-rail strong { margin-top:10px }
   .ledger-columns { display:flex; flex-direction:column; margin-top:19px; gap:24px }
-  .expense-balance { gap:8px; padding-bottom:16px }
-  .expense-balance strong { margin-top:2px; font-size:16px }
   .spend-chart { padding-block:15px; margin-bottom:14px }
   .spend-chart > strong { font-size:19px }
   .daily-bars { height:85px; margin-top:10px }
@@ -207,4 +215,47 @@
   .expense-month .icon { width:25px }
   .expense-heading h1 { font-size:21px }
   .transaction-form .form-grid { grid-template-columns:1fr }
+}
+.balance-sheet { display:grid; gap:10px; padding-bottom:22px; border-bottom:1px solid var(--line) }
+.balance-sheet header,.balance-sheet > div,.pay-slip > div,.payment-actions {
+  display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px;
+}
+.balance-sheet header { margin-bottom:6px }
+.balance-sheet header button { color:var(--unit); font-size:12px; font-weight:500; padding-block:6px }
+.balance-sheet > div,.pay-slip > div { color:var(--muted); font-size:13px }
+.balance-sheet b,.pay-slip b { color:var(--text); font-weight:500 }
+.balance-sheet .balance-total,.pay-slip > :last-child {
+  color:var(--text); font-weight:500; padding-top:12px; border-top:1px solid var(--line);
+}
+.balance-total b { font-size:19px; font-weight:600; letter-spacing:-.035em }
+.balance-sheet .secondary-button,.salary-link { margin-top:8px }
+.pay-total.estimate strong { font-size:22px }
+.pay-history,.payment-form,.pay-slip { display:grid; gap:16px; min-width:0; font-variant-numeric:tabular-nums }
+.pay-history { padding:20px 23px max(26px,env(safe-area-inset-bottom)) }
+.pay-slip { padding:15px 16px; background:var(--side); border-radius:14px; gap:9px }
+.pay-days { display:flex; gap:7px; margin-top:-8px }
+.pay-days button {
+  flex:1; min-height:34px; background:var(--hover); border-radius:18px; font-size:12px; font-weight:500;
+}
+.pay-days button[aria-pressed=true] { color:var(--on-accent); background:var(--accent) }
+.payment-actions { align-items:center }
+.payment-actions .primary-button { margin-left:auto }
+.payment-actions .primary-button:only-child { width:100% }
+.payment-list h3 { margin:8px 0 6px; font-size:15px; font-weight:600; letter-spacing:-.03em }
+.payment-list button {
+  display:flex; align-items:center; gap:8px; width:100%; padding:13px 0; text-align:left; font-size:13px;
+  font-weight:500; border-bottom:1px solid var(--line);
+}
+.payment-list button span { margin-right:auto }
+.payment-list button small { display:block; margin-top:3px; font-weight:400 }
+.payment-list button:hover,.payment-list button[aria-pressed=true] { background:var(--side) }
+.payment-list svg { color:var(--muted) }
+.statement-amount { text-align:right }
+.statement-amount small { font-size:11px }
+.currency-rail button strong { max-width:65%; line-height:1.18; margin-bottom:4px }
+.currency-rail button strong.long-balance { font-size:clamp(15px,1.55vw,20px) }
+@media (max-width:760px) {
+  .balance-sheet { gap:7px; padding-bottom:15px }
+  .pay-history { padding:16px 16px max(22px,env(safe-area-inset-bottom)) }
+  .balance-total b { font-size:17px }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  account, afterTransfers, calendarTotals, parseAmount, postings, validEntry, type Expense, type Transfer
+  account, afterTransfers, calendarTotals, convertTransfer, parseAmount, postings, validEntry, statements, type Funding, type Ledger, type SalaryPayment, type Expense, type Transfer
 } from "./expenses";
 
 const bill: Expense = {
@@ -13,6 +13,22 @@ const transfer: Transfer = {
 };
 
 describe("personal finances", () => {
+  it("rounds quoted rates once to the nearest cent without converting fees", () => {
+    expect(convertTransfer(100, "1.005")).toBe(101);
+    expect(convertTransfer(100, "1.00499999")).toBe(100);
+    expect(convertTransfer(100000, "1.17000000")).toBe(117000);
+    expect(convertTransfer(9999999999, "1.00000000")).toBe(9999999999);
+    for (const rate of ["", "0", "-1", "1e4", "1.000000001", "12.0.0", "NaN", "100000000"]) {
+      expect(convertTransfer(10000, rate)).toBeNull();
+    }
+    expect(convertTransfer(1, "0.001")).toBeNull();
+    expect(convertTransfer(9999999999, "2")).toBeNull();
+    expect(validEntry(transfer)).toBe(true);
+    expect(validEntry({...transfer, exchangeRate:"1.12121"})).toBe(true);
+    expect(validEntry({...transfer, exchangeRate:"1.12122"})).toBe(false);
+    expect(validEntry({...transfer, exchangeRate:1.12121})).toBe(false);
+  });
+
   it("projects recurring bills using the original day and an inclusive end", () => {
     const date = (month:string) => postings([bill], month)[0]?.date;
     expect(date("2025-12")).toBeUndefined();
@@ -57,4 +73,39 @@ describe("personal finances", () => {
       expect(afterTransfers(12000, account(items, "SAR"))).toBe(1200000);
     }
   });
+  it("uses the paid date, carries balances through January and isolates each currency", () => {
+    const payment: SalaryPayment = {
+      kind:"salary", id:"salary:2026-11", workMonth:"2026-11", date:"2026-12-26", currency:"SAR",
+      revision:1, amount:500000, base:450000, overtime:40000, night:10000
+    };
+    const funds: Funding[] = [
+      {kind:"opening", id:"opening:SAR", currency:"SAR", amount:80000, revision:1},
+      {kind:"opening", id:"opening:MYR", currency:"MYR", amount:30000, revision:1},
+      {kind:"opening", id:"opening:PHP", currency:"PHP", amount:2000, revision:1},
+      payment
+    ];
+    const ledger: Ledger = {
+      visible:false, funds, entries:[
+        {...bill, date:"2026-11-20", amount:10000},
+        {...transfer,date:"2026-12-27"},
+        {...bill, id:"purchase", date:"2026-12-28", monthly:false, amount:5000},
+        {...bill, id:"overseas", date:"2026-12-29", monthly:false, currency:"MYR", amount:7000}
+      ]
+    };
+    const dec = (day:string) => statements(ledger,"2026-12","2026-12-" + day)[0];
+    expect(statements(ledger,"2026-11","2026-12-25")[0].balance).toBe(70000);
+    expect(dec("25")).toMatchObject({opening:70000, balance:60000, paid:0, projected:454500});
+    expect(dec("26").balance).toBe(560000);
+    expect(dec("27").balance).toBe(459500);
+    expect(dec("31").items.map(r => r.balance)).toEqual([454500,459500,560000,60000]);
+    const [sar,myr,php] = statements(ledger,"2027-01","2027-01-31");
+    expect(sar).toMatchObject({opening:454500, paid:0, balance:444500});
+    expect(myr.balance).toBe(135121);
+    expect(php.balance).toBe(2000);
+    payment.amount += 10000;
+    expect(statements(ledger,"2027-01","2027-01-31")[0].balance).toBe(454500);
+    funds.pop();
+    expect(statements(ledger,"2027-01","2027-01-31")[0].balance).toBe(-55500);
+  });
+
 });

@@ -6,7 +6,8 @@ import {
 } from "lucide-react";
 import { dateLabel } from "../lib/calendar";
 import { parseDateKey } from "../lib/duty";
-import { amountText, money, type Account, type Posting, type Transaction } from "../lib/expenses";
+import { amountText, money, type Account, type StatementRow } from "../lib/expenses";
+import { periodName } from "./SalaryHistory";
 import { masked } from "./ExpenseOverview";
 
 const icons = {
@@ -20,11 +21,12 @@ interface Props {
   hidden: boolean;
   day: string;
   clearDay: () => void;
-  edit: (entry: Transaction) => void;
+  edit: (entry: StatementRow["entry"]) => void;
   add: () => void;
 }
 
-function category({entry, value}: Posting) {
+function category({entry, value}: StatementRow) {
+  if (entry.kind === "salary") return "Work month · " + periodName(entry.workMonth);
   if (entry.kind === "expense") return entry.category + (entry.monthly ? " · Monthly" : "");
   return value > 0 ? "From SAR" : "To " + entry.destination;
 }
@@ -33,7 +35,7 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add }
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("All");
   const term = query.trim().toLowerCase();
-  const groups = new Map<string, Posting[]>();
+  const groups = new Map<string, StatementRow[]>();
   let incoming = 0, outgoing = 0;
   for (const row of account.items) {
     const {entry, value, date} = row;
@@ -41,10 +43,14 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add }
     if (filter === "Expenses" && entry.kind !== "expense") continue;
     if (filter === "Transfers" && entry.kind !== "transfer") continue;
     if (filter === "Monthly" && !(entry.kind === "expense" && entry.monthly)) continue;
-    if (term && ![entry.title, category(row), entry.method, entry.notes, entry.reference, date]
+    const details = entry.kind === "salary" ? ["Salary", entry.workMonth] :
+      [entry.title, entry.method, entry.notes, entry.reference];
+    if (term && ![...details, category(row), date]
       .join(" ").toLowerCase().includes(term)) continue;
-    if (value < 0) outgoing -= value;
-    else incoming += value;
+    if (!row.scheduled) {
+      if (value < 0) outgoing -= value;
+      else incoming += value;
+    }
     const items = groups.get(date) ?? [];
     items.push(row);
     groups.set(date, items);
@@ -90,13 +96,17 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add }
             </header>
             {rows.map(row => {
               const {entry, value} = row;
-              const Icon = entry.kind === "transfer" ?
+              const Icon = entry.kind === "salary" ? Banknote : entry.kind === "transfer" ?
                 value > 0 ? ArrowDownLeft : ArrowUpRight : icons[entry.category];
               return (
                 <button key={entry.id} onClick={() => edit(entry)} className="transaction-row" data-credit={value > 0}>
                   <i><Icon size={18} /></i>
-                  <span><b>{entry.title}</b><small>{category(row)} · {entry.method}</small></span>
-                  <strong>{hidden ? masked : (value > 0 ? "+" : "") + amountText(value)}</strong>
+                  <span><b>{entry.kind === "salary" ? "Salary" : entry.title}</b>
+                    <small>{category(row)}{entry.kind !== "salary" && " · " + entry.method}</small></span>
+                  <span className="statement-amount">
+                    <strong>{hidden ? masked : (value > 0 ? "+" : "") + amountText(value)}</strong>
+                    <small>{row.scheduled ? "Scheduled" : "Bal. " + (hidden ? masked : amountText(row.balance))}</small>
+                  </span>
                   <ChevronRight size={15} />
                 </button>
               );

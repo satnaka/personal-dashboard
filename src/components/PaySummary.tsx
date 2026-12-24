@@ -6,11 +6,13 @@ import {
   type DutyShift, type SalarySettings
 } from "../lib/duty";
 import { Dialog } from "./CalendarParts";
-import { afterTransfers, money } from "../lib/expenses";
+import { periodName } from "./SalaryHistory";
+import { offsetMonth, money } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
 
 interface Props {
   book: ExpenseBook;
+  onSalary: () => void;
   selected: Date;
   salary: SalarySettings;
   shifts: DutyShift[];
@@ -18,31 +20,38 @@ interface Props {
   onClose: () => void;
 }
 
-export function PaySummary({ selected, salary, shifts, setSalary, onClose, book }: Props) {
+export function PaySummary({ selected, salary, shifts, setSalary, onClose, book, onSalary }: Props) {
   const [total, setTotal] = useState(String(salary.totalSalary));
   const [basic, setBasic] = useState(String(salary.basicSalary));
   const draft = { ...salary, totalSalary: Number(total), basicSalary: Number(basic) };
   const pay = calculateOvertime(shifts, draft, selected);
-  const net = afterTransfers(pay.totalPayable, book.sar);
+  const workMonth = offsetMonth(book.month, -1);
+  const payment = book.payments.find(p => p.workMonth === workMonth);
+  const future = book.month > book.today.slice(0,7);
+  const sar = book.sar;
 
   return (
     <Dialog title="Pay summary" panel onClose={onClose}>
       <form className="pay" onSubmit={e => { e.preventDefault(); setSalary(draft); onClose(); }}>
         <div className="pay-total">
-          <span>{monthLabel(selected)} · Pay after transfers</span>
-          <strong>{book.ready ? money(net) : "—"}</strong>
-          {book.ready ? <small>Estimated pay less transfers and fees</small>
-            : <small>{book.error || "Loading transfers…"}</small>}
-          <dl>
-            <div><dt>Estimated pay <small>Salary + OT + night differential</small></dt>
-              <dd>{money(Math.round(pay.totalPayable * 100))}</dd></div>
-            {book.ready && <>
-              <div><dt>Transfers sent</dt><dd>− {money(book.sar.sent)}</dd></div>
-              <div><dt>Transfer fees</dt><dd>− {money(book.sar.fees)}</dd></div>
-              <div><dt>SAR expenses</dt><dd>− {money(book.sar.spent)}</dd></div>
-              <div><dt>Left after expenses</dt><dd>{money(net - book.sar.spent)}</dd></div>
-            </>}
-          </dl>
+          <span>{monthLabel(selected)} · {future ? "Projected SAR balance" : "SAR balance"}</span>
+          <strong>{book.ready ? money(sar.balance) : "—"}</strong>
+          {book.ready ? <>
+            <dl>
+              <div><dt>Opening balance</dt><dd>{money(sar.opening)}</dd></div>
+              <div><dt>{periodName(workMonth)} pay<small>{payment ?
+                (payment.date > book.today ? "Scheduled " : "Received ") + payment.date : "Not recorded"}</small></dt>
+                <dd>{money(sar.paid)}</dd></div>
+              <div><dt>Transfers &amp; fees</dt><dd>− {money(sar.sent + sar.fees)}</dd></div>
+              <div><dt>SAR expenses</dt><dd>− {money(sar.spent)}</dd></div>
+            </dl>
+            <button type="button" className="secondary-button salary-link" onClick={() => onSalary()}>Salary history</button>
+          </> : <small>{book.error || "Loading balances…"}</small>}
+        </div>
+        <div className="pay-total estimate">
+          <span>Work month · {monthLabel(selected)}</span>
+          <strong>{money(Math.round(pay.totalPayable * 100))}</strong>
+          <small>Estimate for {periodName(offsetMonth(book.month, 1))}. Only recorded payments affect your balance.</small>
         </div>
         <div className="form-grid">
           <label className="form-field">Total salary (SAR)

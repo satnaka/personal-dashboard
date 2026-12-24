@@ -1,45 +1,51 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Eye, EyeOff, Plus, RotateCw, Wallet } from "lucide-react";
 import { monthLabel, moveDate } from "../lib/calendar";
 import { parseDateKey, toDateKey } from "../lib/duty";
-import { account, afterTransfers, CURRENCIES, money, type Currency, type Transaction } from "../lib/expenses";
+import { money, offsetMonth, type Currency, type Transaction } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
 import { CurrencyAccounts, masked, SpendingChart } from "./ExpenseOverview";
 import { TransactionHistory } from "./TransactionHistory";
 import { TransactionEditor, type EditorState } from "./TransactionEditor";
+import { OpeningEditor, periodName } from "./SalaryHistory";
+
+export interface ExpenseSelection { currency: Currency; day?: string }
 
 interface Props {
-  initial: { currency: Currency; day?: string };
+  selection: ExpenseSelection;
+  select: (selection: ExpenseSelection) => void;
   selected: Date;
   setSelected: (day: Date) => void;
   book: ExpenseBook;
-  pay: number;
+  onSalary: (workMonth?: string) => void;
   onPay: () => void;
   onBack: () => void;
 }
 
-export function Expenses({ initial, selected, setSelected, book, pay, onPay, onBack }: Props) {
-  const [currency, setCurrency] = useState(initial.currency);
-  const [day, setDay] = useState(initial.day ?? "");
+export function Expenses({ selection, select, selected, setSelected, book, onSalary, onPay, onBack }: Props) {
+  const { currency, day = "" } = selection;
   const [hidden, setHidden] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const month = toDateKey(selected).slice(0,7);
-  const accounts = useMemo(() => CURRENCIES.map(unit => account(book.rows, unit)), [book.rows]);
+  const [opening, setOpening] = useState(false);
+  const {accounts} = book;
+  const workMonth = offsetMonth(month, -1);
+  const payment = book.payments.find(p => p.workMonth === workMonth);
+  const period = month.localeCompare(book.today.slice(0, 7));
   const active = accounts.find(a => a.currency === currency)!;
-  const balance = currency === "SAR" ? afterTransfers(pay, book.sar) - active.spent : active.net;
+  const show = (amount: number) => hidden ? masked : money(amount, currency);
   const maskLabel = hidden ? "Reveal amounts" : "Mask amounts";
   const add = () => setEditor({kind: "expense"});
-  function changeMonth(date: Date) {
+  function changeMonth(date: Date, unit = currency) {
     setSelected(date);
-    setDay("");
+    select({ currency: unit });
   }
 
   function saved(entry: Transaction) {
     const date = entry.kind === "expense" && entry.monthly && entry.date.slice(0, 7) <= month
       && (!entry.until || entry.until >= month) ? selected : parseDateKey(entry.date);
     setEditor(null);
-    setCurrency(entry.kind === "transfer" && currency !== "SAR" ? entry.destination : entry.currency);
-    changeMonth(date);
+    changeMonth(date, entry.kind === "transfer" && currency !== "SAR" ? entry.destination : entry.currency);
   }
 
   return (
@@ -74,29 +80,46 @@ export function Expenses({ initial, selected, setSelected, book, pay, onPay, onB
         </div>}
         {!book.ready && !book.error && <p role="status">Loading expenses…</p>}
         {book.ready && <>
-          <CurrencyAccounts accounts={accounts} currency={currency} month={month} hidden={hidden}
-            choose={unit => { setCurrency(unit); setDay(""); }} />
+          <CurrencyAccounts period={period} accounts={accounts} currency={currency} month={month} hidden={hidden}
+            choose={unit => select({ currency: unit })} />
           <div className="ledger-columns">
             <div>
-              <div className="expense-balance">
-                <div><small>{currency === "SAR" ? "Pay after transfers" : "Received from SAR"}</small>
-                  <strong>{hidden ? masked : money(currency === "SAR" ?
-                    afterTransfers(pay, book.sar) : active.received, currency)}</strong></div>
-                <div><small>{currency === "SAR" ? "Left after expenses" : "Monthly net"}</small>
-                  <strong>{hidden ? masked : money(balance, currency)}</strong></div>
-              </div>
+              <section className="balance-sheet" aria-label={currency + " account summary"}>
+                <header>
+                  <h2>{currency} statement</h2>
+                  <button onClick={() => setOpening(true)}>Starting balance</button>
+                </header>
+                <div><span>Opening balance</span><b>{show(active.opening)}</b></div>
+                {currency === "SAR" ? <>
+                  <div><span>Salary · {periodName(workMonth)}</span>
+                    <b>{payment && payment.date > book.today && period <= 0 ? "Scheduled" :
+                      payment ? show(active.paid) : "Not recorded"}</b></div>
+                  <div><span>Transfers &amp; fees</span><b>− {show(active.sent + active.fees)}</b></div>
+                </> : <div><span>Transfers received</span><b>+ {show(active.received)}</b></div>}
+                <div><span>Monthly expenses</span><b>− {show(active.spent)}</b></div>
+                <div className="balance-total">
+                  <span>{period < 0 ? "Closing balance" : period > 0 ? "Projected balance" : "Available now"}</span>
+                  <b>{show(active.balance)}</b>
+                </div>
+                {period === 0 && active.balance !== active.projected &&
+                  <div><small>Projected month-end</small><small>{show(active.projected)}</small></div>}
+                {currency === "SAR" && <button className="secondary-button" onClick={() => onSalary()}>
+                  <Wallet size={15} />{payment ? "Salary history" : "Record salary"}
+                </button>}
+              </section>
               <SpendingChart account={active} month={month} hidden={hidden} day={day}
-                chooseDay={key => { setDay(key); if (key) setSelected(parseDateKey(key)); }} />
+                chooseDay={key => { select({ currency, day: key }); if (key) setSelected(parseDateKey(key)); }} />
               <label className="night-check">
                 <input type="checkbox" disabled={book.busy} checked={book.visible} onChange={book.toggle} />
                 Show expenses on calendar
               </label>
             </div>
             <TransactionHistory key={currency + month + day} account={active} hidden={hidden} day={day}
-              clearDay={() => setDay("")} add={add}
-              edit={original => setEditor({ kind: original.kind, original })} />
+              clearDay={() => select({ currency })} add={add}
+              edit={original => original.kind === "salary" ? onSalary(original.workMonth) : setEditor({ kind: original.kind, original })} />
           </div>
         </>}
+        {opening && <OpeningEditor book={book} currency={currency} onClose={() => setOpening(false)} />}
         {editor && <TransactionEditor {...editor} date={day || toDateKey(selected)} currency={currency}
           book={book} onClose={() => setEditor(null)} onSaved={saved} />}
       </div>

@@ -19,7 +19,8 @@ import { ShiftSky } from "./ShiftSky";
 import { ShiftModal } from "./ShiftModal";
 import { ShiftPatternModal } from "./ShiftPatternModal";
 import { PaySummary } from "./PaySummary";
-import { Expenses } from "./Expenses";
+import { SalaryHistory } from "./SalaryHistory";
+import { Expenses, type ExpenseSelection } from "./Expenses";
 import { useExpenses } from "../lib/useExpenses";
 import type { Currency } from "../lib/expenses";
 
@@ -35,6 +36,7 @@ interface DutyDashboardProps {
 }
 
 type Overlay = { kind: "pattern" | "pay" | "menu" }
+  | { kind: "salary"; workMonth?: string }
   | { kind: "shift"; date: string; hour?: number; shift?: DutyShift };
 
 const allTypes = SHIFT_TYPES.map(def => def.id);
@@ -58,8 +60,8 @@ export function DutyDashboard({
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const today = toDateKey(now);
-  const [expenses, setExpenses] = useState<{ currency: Currency; day?: string } | null>(null);
-  const book = useExpenses(user.username, toDateKey(selected).slice(0, 7));
+  const [expenses, setExpenses] = useState<ExpenseSelection | null>(null);
+  const book = useExpenses(user.username, toDateKey(selected).slice(0, 7), today);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60000);
@@ -195,11 +197,19 @@ export function DutyDashboard({
       setExpenses({ currency, day });
     }
   };
-  const payDialog = overlay?.kind === "pay" && <PaySummary selected={selected} salary={salary}
-    shifts={shifts} setSalary={setSalary} onClose={close} book={book} />;
+  const onSalary = (workMonth?: string) => setOverlay({kind:"salary", workMonth});
+  const payDialog = overlay?.kind === "salary" ?
+    <SalaryHistory initial={overlay.workMonth} salary={salary} shifts={shifts} onClose={close} book={book}
+      onSaved={date => {
+        setSelected(parseDateKey(date));
+        if (expenses) setExpenses({ currency: "SAR" });
+        close();
+      }} /> :
+    overlay?.kind === "pay" && <PaySummary selected={selected} salary={salary} onSalary={onSalary}
+      shifts={shifts} setSalary={setSalary} onClose={close} book={book} />;
   if (expenses) return <>
-    <Expenses initial={expenses} selected={selected} setSelected={setSelected} book={book}
-      pay={summary.totalPayable} onPay={() => setOverlay({kind:"pay"})} onBack={() => setExpenses(null)} />
+    <Expenses selection={expenses} select={setExpenses} selected={selected} setSelected={setSelected} book={book}
+      onSalary={onSalary} onPay={() => setOverlay({kind:"pay"})} onBack={() => setExpenses(null)} />
     {payDialog}
   </>;
   const viewProps = { selected, now, schedule, onDay, onNew, onEdit, spending };

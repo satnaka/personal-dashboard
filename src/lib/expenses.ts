@@ -33,16 +33,42 @@ export interface Transfer extends RecordBase {
   destination: Destination;
   received: number;
   fee: number;
+  /** Destination units per SAR, only when explicitly quoted. Keep all entered digits. */
+  exchangeRate?: string;
 }
 
 export type Transaction = Expense | Transfer;
+export type Balances = Record<Currency, number>;
+
+interface Fund {
+  id: string;
+  revision: number;
+  currency: Currency;
+  amount: number;
+}
+export interface SalaryPayment extends Fund {
+  kind: "salary";
+  currency: "SAR";
+  workMonth: string;
+  date: string;
+  base: number;
+  overtime: number;
+  night: number;
+}
+export interface OpeningBalance extends Fund {
+  kind: "opening";
+}
+export type Funding = SalaryPayment | OpeningBalance;
+export type LedgerEntry = Transaction | Funding;
 export interface Ledger {
   entries: Transaction[];
   visible: boolean;
+  funds?: Funding[];
+  archived?: Balances;
 }
 
 export type Change =
-  | { action: "save"; entry: Transaction }
+  | { action: "save"; entry: LedgerEntry }
   | { action: "remove"; id: string; revision: number }
   | { action: "visibility"; visible: boolean };
 
@@ -50,6 +76,17 @@ export function parseAmount(input: string): number | null {
   const match = /^(\d{1,8})(?:[.,](\d{1,2}))?$/.exec(input.trim());
   if (!match) return null;
   return Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0"));
+}
+
+// Both currencies have 100 minor units per unit. Multiply the sent amount
+// (excluding the SAR fee) by the exact quote, then round half up once.
+export function convertTransfer(sent: number, rate: string): number | null {
+  if (!validAmount(sent) || typeof rate !== "string" || !/^\d{1,8}(?:\.\d{1,8})?$/.test(rate)) return null;
+  const [whole, fraction = ""] = rate.split(".");
+  const scale = 10n ** BigInt(fraction.length);
+  const units = BigInt(sent) * BigInt(whole + fraction);
+  const rounded = Number((units + scale / 2n) / scale);
+  return validAmount(rounded) ? rounded : null;
 }
 
 const decimals = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -81,7 +118,7 @@ function validDate(date: string) {
 }
 
 export function validIdentity(id: unknown, revision: unknown) {
-  return typeof id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(id)
+  return typeof id === "string" && /^(?:[a-zA-Z0-9_-]{1,80}|salary:\d{4}-\d{2}|opening:(?:SAR|MYR|PHP))$/.test(id)
     && typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 0;
 }
 
@@ -92,17 +129,31 @@ function validAmount(value: number, min = 1) {
 export function validEntry(value: unknown): value is Transaction {
   if (!value || typeof value !== "object") return false;
   const e = value as Transaction;
-  if (!validIdentity(e.id, e.revision) || !validDate(e.date) || !validAmount(e.amount)
+  if (!validIdentity(e.id, e.revision) || e.id.includes(":") || !validDate(e.date) || !validAmount(e.amount)
     || typeof e.title !== "string" || !e.title.trim() || e.title.length > 100
     || typeof e.reference !== "string" || e.reference.length > 80
     || typeof e.notes !== "string" || e.notes.length > 600 || !METHODS.includes(e.method)) return false;
   if (e.kind === "transfer") {
     return e.currency === "SAR" && (e.destination === "MYR" || e.destination === "PHP")
-      && validAmount(e.received) && validAmount(e.fee, 0);
+      && validAmount(e.received) && validAmount(e.fee, 0)
+      && (e.exchangeRate === undefined || convertTransfer(e.amount, e.exchangeRate) === e.received);
   }
   return e.kind === "expense" && CURRENCIES.includes(e.currency) && CATEGORIES.includes(e.category)
     && typeof e.monthly === "boolean"
     && (e.until === "" || (e.monthly && validMonth(e.until) && e.until >= e.date.slice(0, 7)));
+}
+
+export function validFunding(value: unknown): value is Funding {
+  if (!value || typeof value !== "object") return false;
+  const e = value as Funding;
+  if (!validIdentity(e.id, e.revision)) return false;
+  if (e.kind === "opening") {
+    return CURRENCIES.includes(e.currency) && e.id === "opening:" + e.currency && validAmount(e.amount, 0);
+  }
+  return e.kind === "salary" && e.currency === "SAR" && validMonth(e.workMonth)
+    && e.id === "salary:" + e.workMonth && validDate(e.date)
+    && e.date.slice(0,7) === offsetMonth(e.workMonth, 1) && validAmount(e.amount)
+    && [e.base, e.overtime, e.night].every(n => validAmount(n, 0));
 }
 
 export function lastMonth(entry: Transaction) {
@@ -112,7 +163,7 @@ export function lastMonth(entry: Transaction) {
 // Keep one source row per bill. Clamp from the original day every time so that
 // a bill on Jan 31 falls on Feb 28/29 and then Mar 31, with no date drift.
 export interface Posting {
-  entry: Transaction;
+  entry: Transaction | SalaryPayment;
   date: string;
   currency: Currency;
   value: number; // signed in this currency only
@@ -134,18 +185,66 @@ export function postings(entries: Transaction[], month: string): Posting[] {
   return result.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export function account(rows: Posting[], currency: Currency) {
-  const items = rows.filter(row => row.currency === currency);
-  let spent = 0, received = 0, sent = 0, fees = 0;
-  for (const { entry, value } of items) {
-    if (entry.kind === "expense") spent -= value;
+export interface StatementRow extends Posting {
+  balance: number;
+  scheduled: boolean;
+}
+
+export function account(rows: Posting[], currency: Currency, opening = 0, cutoff = "9999-12-31") {
+  // D1 returns newest first. Walk forward before the UI sorts or filters,
+  // so a search never changes the balance that followed a transaction.
+  const items: StatementRow[] = [];
+  let spent = 0, received = 0, sent = 0, fees = 0, paid = 0, projected = opening;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (row.currency !== currency) continue;
+    const { entry, value } = row;
+    const scheduled = row.date > cutoff;
+    projected += value;
+    items.push({ ...row, balance: projected, scheduled });
+    if (scheduled) continue;
+    if (entry.kind === "salary") paid += value;
+    else if (entry.kind === "expense") spent -= value;
     else if (value > 0) received += value;
     else {
       sent += entry.amount;
       fees += entry.fee;
     }
   }
-  return { items, currency, spent, received, sent, fees, net: received - spent - sent - fees };
+  const net = paid + received - spent - sent - fees;
+  return { items: items.reverse(), currency, spent, received, sent, fees, paid, net,
+    opening, balance: opening + net, projected };
+}
+
+function monthNumber(key: string) {
+  return Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7));
+}
+
+// Archived rows end before the calendar window. Rows that overlap it
+// (including long-running bill series) are counted here, never in both.
+export function statements(ledger: Ledger, month: string, today: string) {
+  const opening: Balances = { SAR: 0, MYR: 0, PHP: 0, ...ledger.archived };
+  const rows = postings(ledger.entries, month);
+  for (const entry of ledger.entries) {
+    const count = Math.min(monthNumber(month), monthNumber(lastMonth(entry)) + 1) - monthNumber(entry.date);
+    if (count <= 0) continue;
+    if (entry.kind === "expense") opening[entry.currency] -= entry.amount * count;
+    else {
+      opening.SAR -= entry.amount + entry.fee;
+      opening[entry.destination] += entry.received;
+    }
+  }
+  for (const entry of ledger.funds ?? []) {
+    if (entry.kind === "opening") opening[entry.currency] += entry.amount;
+    else if (entry.date.slice(0,7) < month) opening.SAR += entry.amount;
+    else if (entry.date.slice(0,7) === month) {
+      rows.push({entry, currency: "SAR", value: entry.amount, date: entry.date});
+    }
+  }
+  // Salary posts before debits on the same date. A future month is a projection.
+  rows.sort((a,b) => b.date.localeCompare(a.date));
+  const cutoff = month === today.slice(0,7) ? today : month + "-31";
+  return CURRENCIES.map(unit => account(rows, unit, opening[unit], cutoff));
 }
 
 export type Account = ReturnType<typeof account>;
