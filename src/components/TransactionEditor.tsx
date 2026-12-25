@@ -1,5 +1,6 @@
+import { roll } from "./NumberTicker";
 import { useState, type FormEvent } from "react";
-import { Trash2 } from "lucide-react";
+import { Check, Send, Trash2 } from "lucide-react";
 import {
   CATEGORIES, CURRENCIES, METHODS, MONEY_IN_TYPES, convertTransfer, money, parseAmount, validEntry,
   type Category, type Currency, type Destination, type MoneyIn, type Transaction
@@ -25,9 +26,11 @@ interface Props extends EditorState {
 }
 
 const decimal = (value?: number) => value == null ? "" : (value / 100).toFixed(2);
+const pause = (ms:number) => new Promise<void>(resolve=>window.setTimeout(resolve,ms));
 
 export function TransactionEditor({ kind, original, currency, date, book, onClose, onSaved, purchase, initialAsset }: Props) {
   const transfer = kind === "transfer";
+  const [flight,setFlight] = useState<"idle" | "saving" | "saved">("idle");
   const incoming = kind === "credit";
   const [source,setSource] = useState<MoneyIn["source"]>(original?.kind === "credit" ? original.source : "Other");
   const sent = original?.kind === "transfer" ? original : undefined;
@@ -101,9 +104,19 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
       return;
     }
     try {
-      await book.commit({ action: "save", entry });
+      setError("");
+      if (transfer && !original) {
+        setFlight("saving");
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const takeoff = performance.now();
+        await book.commit({action:"save",entry}, async () => {
+          if (!reduced) await pause(Math.max(0,540-(performance.now()-takeoff)));
+          setFlight("saved");
+          await pause(420);
+        });
+      } else await book.commit({ action: "save", entry });
       onSaved(entry);
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { setFlight("idle"); setError((e as Error).message); }
   }
 
   const label = (original ? "Edit " : transfer ? "Record " : "Add ") +
@@ -113,13 +126,13 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
     <Dialog title={purchase ? (original ? "Edit investment" : "Record investment") : label} onClose={() => { if (!book.busy) onClose(); }}>
       <form className="transaction-form" onSubmit={save}>
         <div className="form-grid">
-          <label className="form-field">{transfer ? "Sent (SAR)" : "Amount"}
+          <label className="form-field"><span>{transfer ? roll("Sent (SAR)") : "Amount"}</span>
             <input required inputMode="decimal" placeholder="0.00" readOnly={!!purchaseFill}
               value={purchaseFill ? decimal(minor ?? undefined) : amount}
               onChange={e => setAmount(e.target.value)} />
           </label>
           {transfer ? (
-            <label className="form-field">Fee (SAR)
+            <label className="form-field"><span>Fee ({roll("SAR")})</span>
               <input inputMode="decimal" placeholder="0.00" value={fee} onChange={e => setFee(e.target.value)} />
             </label>
           ) : (
@@ -129,7 +142,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
                 setUnit(next);
                 setFill({...fill,fx:defaultFx(next)});
               }}>
-                {CURRENCIES.map(c => <option key={c}>{c}</option>)}
+                {CURRENCIES.map(c => <option key={c} value={c}>{c==="SAR" ? "Saudi Riyal" : c==="PHP" ? "₱ Philippine Peso" : c}</option>)}
               </select>
             </label>
           )}
@@ -137,13 +150,13 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
             <label className="form-field transfer-rate" data-currency={to}>
               Exchange rate
               <span className="rate-quote">
-                <span aria-hidden="true">1 SAR {impliedRate ? "≈" : "="}</span>
+                <span aria-hidden="true">1 {roll("SAR")} {impliedRate ? "≈" : "="}</span>
                 <input aria-label="Exchange rate" aria-describedby="rate-help" inputMode="decimal"
                   placeholder="Enter rate" value={quote.byRate ? quote.input : impliedRate}
                   onChange={e => setQuote({ byRate: true, input: e.target.value })} />
-                <b aria-hidden="true">{to}</b>
+                <b aria-hidden="true">{roll(to)}</b>
               </span>
-              <small id="rate-help">Enter the rate in {to} per SAR or the amount received.</small>
+              <small id="rate-help">Enter the rate in {roll(to)} per {roll("SAR")} or the amount received.</small>
             </label>
             <label className="form-field">Amount received
               <input required={!quote.byRate} inputMode="decimal" placeholder="0.00"
@@ -156,13 +169,13 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
                 setQuote({ byRate: false, input: "" });
                 setError("");
               }}>
-                <option>MYR</option><option>PHP</option>
+                <option>MYR</option><option value="PHP">₱ Philippine Peso</option>
               </select>
             </label>
           </>}
         </div>
         {transfer && <div className="remit-note" aria-live="polite">
-          <strong>{minor && cost !== null ? money(minor + cost) + " deducted from pay" : "Transfer record only"}</strong>
+          <strong>{minor && cost !== null ? <>{roll(money(minor + cost))} deducted from pay</> : "Transfer record only"}</strong>
           <small>Fees are not converted. No money will be sent.</small>
         </div>}
         {incoming && <label className="form-field">Type of money in
@@ -205,7 +218,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
         {investing && <InvestmentFields unit={unit} asset={asset} setAsset={a => { setAsset(a); setManualCategory(true); }}
           details={details} toggle={setDetails} fill={fill} setFill={setFill} />}
         {incoming && <div className="remit-note" aria-live="polite">
-          <strong>{minor ? "+" + money(minor,unit) : "Money in"} · {start > book.today ? "Scheduled" : "Received"}</strong>
+          <strong>{minor ? roll("+" + money(minor,unit)) : "Money in"} · {start > book.today ? "Scheduled" : "Received"}</strong>
           <small>{source === "Money borrowed" ? "Adds cash only. Record your repayment separately when you pay it back." :
             "Adds to your cash balance, not salary. Use Record transfer for money moved between your accounts."}</small>
         </div>}
@@ -235,7 +248,19 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
           <span />
           <button className="secondary-button" type="button" disabled={book.busy}
             onClick={() => confirm ? setConfirm(false) : onClose()}>Cancel</button>
-          {!confirm && <button className="primary-button" disabled={book.busy}>
+          {transfer && !original ? <button className="primary-button transfer-save" disabled={book.busy}
+            data-flight={flight} aria-live="polite" aria-busy={flight==="saving"}>
+            {flight==="saved" ? "Saved" : flight==="saving" ? "Saving" : "Save transfer"}
+            <span aria-hidden="true">
+              {flight==="saved" ? <Check size={17}/> : <Send size={16}/>}
+              {flight==="saving" && <>
+                <svg width="50" height="44" viewBox="0 0 50 44" className="flight-path">
+                  <path d="M2 39 Q10 41 22 28 L48 2" pathLength="1" fill="none" stroke="currentColor" strokeWidth="1.6"/>
+                </svg>
+                <i/><i/><i/>
+              </>}
+            </span>
+          </button> : !confirm && <button className="primary-button" disabled={book.busy}>
             {book.busy ? "Saving…" : original ? "Save changes" : purchase ? "Save investment" : incoming ? "Save money in" : "Save " + kind}
           </button>}
         </div>

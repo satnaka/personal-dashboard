@@ -1,3 +1,4 @@
+import { roll } from "./NumberTicker";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { amountText } from "../lib/expenses";
 import { movement, type InvestmentValue, type Market } from "../lib/market";
@@ -19,6 +20,6 @@ export function PriceMove({investment}: {investment:InvestmentValue}) {
   if (change === null) return null;
   return <span className="price-move" data-direction={direction}>
     {direction === "up" ? <TrendingUp size={15} aria-hidden/> : direction === "down" ? <TrendingDown size={15} aria-hidden/> : null}
-    {change > 0 ? "+" : ""}{amountText(change)} <span>{since}</span>
+    {change > 0 ? "+" : ""}{roll(amountText(change))} <span>{since}</span>
   </span>;
 }

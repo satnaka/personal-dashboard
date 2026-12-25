@@ -1,3 +1,4 @@
+import { roll } from "./NumberTicker";
 import { useState, type FormEvent } from "react";
 import { ChevronRight, Trash2 } from "lucide-react";
 import { dateLabel, monthLabel } from "../lib/calendar";
@@ -47,7 +48,7 @@ export function SalaryHistory({ book, shifts, salary, onClose, onSaved, initial 
               <span>{periodName(p.workMonth)}
                 <small>{p.automatic && "Auto · "}{p.date > book.today ? "Scheduled" : "Paid"} · {dateLabel(parseDateKey(p.date), {dateStyle:"medium"})}</small>
               </span>
-              <b>{money(p.amount)}</b><ChevronRight size={15} />
+              <b>{roll(money(p.amount))}</b><ChevronRight size={15} />
             </button>
           ))}
         </section>
@@ -101,10 +102,10 @@ function PaymentForm({ book, month, snapshot, original, onSaved, onClose }: Paym
       {original?.automatic && <small>Auto · Pay summary for {periodName(month)}. Save the actual date or amount here to replace this payment.</small>}
       {skipped && <small>Automatic pay skipped for this month. Save a payment to add it back.</small>}
       <div className="pay-slip">
-        <div><span>Salary</span><b>{money(base)}</b></div>
-        <div><span>Overtime</span><b>{money(overtime)}</b></div>
-        <div><span>Night differential</span><b>{money(night)}</b></div>
-        <div><span>{original ? "Original estimate" : "Estimated pay"}</span><b>{money(estimate)}</b></div>
+        <div><span>Salary</span><b>{roll(money(base))}</b></div>
+        <div><span>Overtime</span><b>{roll(money(overtime))}</b></div>
+        <div><span>Night differential</span><b>{roll(money(night))}</b></div>
+        <div><span>{original ? "Original estimate" : "Estimated pay"}</span><b>{roll(money(estimate))}</b></div>
       </div>
       <label className="form-field">Payment date
         <input type="date" required value={date} min={payMonth + "-01"} max={payMonth + "-" + daysInMonth(payMonth)}
@@ -118,7 +119,7 @@ function PaymentForm({ book, month, snapshot, original, onSaved, onClose }: Paym
           </button>;
         })}
       </div>
-      <label className="form-field">Amount received (SAR)
+      <label className="form-field"><span>Amount received ({roll("SAR")})</span>
         <input inputMode="decimal" value={amount} required onChange={e => setAmount(e.target.value)} />
         <small>{scheduled ? "Scheduled. Your available balance will change on the payment date."
           : "Use the actual deposit, including overtime and night pay."}</small>
@@ -160,7 +161,7 @@ export function OpeningEditor({book, currency, onClose}: {
   return (
     <Dialog title={currency + " starting balance"} onClose={() => { if (!book.busy) onClose(); }}>
       <form className="pay-history" onSubmit={save}>
-        <label className="form-field">Starting balance ({currency})
+        <label className="form-field"><span>Starting balance ({roll(currency)})</span>
           <input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} required />
           <small>Money held before your first transaction. This applies once across all months.
             Exclude salaries and transfers already recorded.</small>

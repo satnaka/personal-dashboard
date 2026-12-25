@@ -1,4 +1,3 @@
-.currency-rail { grid-template-columns:repeat(auto-fit,minmax(0,1fr)) }
 .market-controls,.market-controls label,.price-move { display:flex; align-items:center; gap:8px }
 .market-controls { justify-content:space-between; flex-wrap:wrap; margin:-6px 0 12px }
 .market-controls label { cursor:pointer; min-height:32px; font-size:13px; font-weight:500 }
@@ -14,18 +13,14 @@
 .market-controls input:disabled { cursor:wait; opacity:.65 }
 .market-source { color:var(--muted); font-size:12px }
 .market-source a { color:inherit; text-decoration:underline; text-underline-offset:3px }
-.currency-rail button[data-priced=true] strong { max-width:100% }
 .market-preview { position:relative; display:grid; gap:6px; padding:16px; border-radius:16px; background:var(--side) }
 .market-preview strong { font-size:24px; letter-spacing:-.04em }
 .price-move { font-size:12px; font-weight:600; color:var(--trend,var(--muted)); gap:5px; margin-top:7px }
 .price-move span { font-weight:400; color:var(--muted) }
 [data-direction=up] { --trend:var(--in,#08866c); --pulse:#08bc7a }
 [data-direction=down] { --trend:var(--danger); --pulse:#f3485d }
-.currency-rail button[data-direction],.market-preview[data-direction] {
+.market-preview[data-direction] {
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pulse) 45%,var(--line));
-}
-.currency-rail button[data-direction][aria-pressed=true] {
-  box-shadow:inset 0 0 0 1.5px var(--trend);
 }
 .currency-rail button[data-direction]::after,.market-preview[data-direction]::after {
   content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
@@ -33,9 +28,12 @@
     0 0 13px color-mix(in srgb,var(--pulse) 28%,transparent);
   opacity:.5;
 }
+.currency-rail button[data-direction]::after {
+  inset:50px 0 0; z-index:-1; box-shadow:0 0 16px 2px var(--pulse);
+}
 @media (prefers-reduced-motion:no-preference) {
   .market-controls input::before { transition:transform .18s }
-  .currency-rail button[data-direction]::after,.market-preview[data-direction]::after {
+  .currency-rail button[data-direction][aria-pressed=true]::after,.market-preview[data-direction]::after {
     animation:market-breathe 2.6s ease-in-out infinite;
   }
   @keyframes market-breathe {

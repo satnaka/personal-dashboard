@@ -1,3 +1,4 @@
+import { roll } from "./NumberTicker";
 import { useState } from "react";
 import { ArrowLeft, Eye, EyeOff, Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import { dateLabel } from "../lib/calendar";
@@ -37,7 +38,7 @@ export function InvestmentDashboard({book,currency,focus,back,hidden,toggle,mark
   const entries = book.investments;
   const summary = holdings(entries,settings,book.today,market.quotes);
   const detail = entries.find(e => e.id === selected);
-  const mask = (text: string) => hidden ? masked : text;
+  const mask = (text: string, animate=true) => hidden ? masked : animate ? roll(text) : text;
   const visibility = hidden ? "Reveal amounts" : "Mask amounts";
   const showSettings = () => setOptions(true);
   const list = entries.filter(e => !filter || symbol(e.investment!.asset) === filter);
@@ -60,8 +61,8 @@ export function InvestmentDashboard({book,currency,focus,back,hidden,toggle,mark
         {detail && <PurchaseDetail entry={detail} mask={mask} result={summary.sales.get(detail.id)} edit={() => detail.kind==="sale" ? setSale(detail) : setEditing(detail)} close={() => setSelected("")}/>}
         <PortfolioTable book={summary} hidden={hidden} market={market} sell={()=>setSale("new")}
           prices={showSettings} add={asset => setEditing(asset ?? "")} log={asset=>{setFilter(asset); document.getElementById("purchase-log")?.scrollIntoView();}} />
-        {summary.cashOnly > 0 && <p>{summary.cashOnly} amount-only entries have no units to sell.</p>}
-        {summary.scheduled > 0 && <p>Scheduled trades ({summary.scheduled}) count from their recorded date.</p>}
+        {summary.cashOnly > 0 && <p>{roll(summary.cashOnly)} amount-only entries have no units to sell.</p>}
+        {summary.scheduled > 0 && <p>Scheduled trades ({roll(summary.scheduled)}) count from their recorded date.</p>}
         <section className="purchase-list" id="purchase-log">
           <header><h2>Trade log</h2>
             <select aria-label="Filter by asset" value={filter} onChange={e=>setFilter(e.target.value)}>
@@ -104,7 +105,7 @@ export function InvestmentDashboard({book,currency,focus,back,hidden,toggle,mark
   </main>;
 }
 
-type Mask = (text: string) => string;
+type Mask = (text: string, animate?:boolean) => React.ReactNode;
 function PurchaseDetail({entry,mask,edit,close,result}: {entry:Trade;result?:Result;mask:Mask;edit:()=>void;close:()=>void}) {
   const {asset,fill} = entry.investment!;
   return <section className="purchase-detail" aria-label="Selected investment">
@@ -132,9 +133,9 @@ function PurchaseDetail({entry,mask,edit,close,result}: {entry:Trade;result?:Res
         <div><dt>Cost incl. fee</dt><dd>{mask(dollars(usdCost(fill)))}</dd></div>
         <div><dt>Effective unit cost</dt><dd>{mask(dollars(usdCost(fill)/+fill.units,12))}</dd></div>
         </>}
-        <div><dt>{entry.currency} per USD</dt><dd>{mask(fill.fx)}</dd></div>
+        <div><dt>{roll(entry.currency)} per USD</dt><dd>{mask(fill.fx)}</dd></div>
       </>}
     </dl>
-    <small>{mask([entry.title,entry.method,entry.reference,entry.notes].filter(Boolean).join(" · "))}</small>
+    <small>{mask([entry.title,entry.method,entry.reference,entry.notes].filter(Boolean).join(" · "),false)}</small>
   </section>;
 }

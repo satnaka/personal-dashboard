@@ -1,3 +1,4 @@
+import { roll } from "./NumberTicker";
 import { useEffect, useState, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
 import { METHODS, money, type Currency, type Sale } from "../lib/expenses";
@@ -60,7 +61,7 @@ export function SaleEditor({book,market,currency,original,close,saved}:Props) {
   const invalid = ledger?.invalid;
   const allowed = sale && !invalid && result;
   function input(key:keyof typeof fill,label:string) {
-    return <label className="form-field">{label}
+    return <label className="form-field"><span>{roll(label)}</span>
       <input required={key!=="fee"} inputMode="decimal" value={fill[key]} placeholder={key==="fee"?"0":"0.00"}
         onChange={e=>setDraft({...draft,[key]:e.target.value.trim().replace(",",".").replace(/^\./,"0.")})}/>
     </label>;
@@ -92,7 +93,9 @@ export function SaleEditor({book,market,currency,original,close,saved}:Props) {
         <label className="form-field">Original account
           <select disabled={!!original || !lot} value={unit} onChange={e=>{
             setSource(e.target.value as Currency); setDraft({price:draft.price,fee:draft.fee}); setPinned(null);
-          }}>{sources.map(p=><option key={p.currency}>{p.currency}</option>)}</select>
+          }}>{sources.map(p=><option key={p.currency} value={p.currency}>
+            {p.currency==="SAR" ? "Saudi Riyal" : p.currency==="PHP" ? "₱ Philippine Peso" : p.currency}
+          </option>)}</select>
         </label>
         <label className="form-field">Sale date
           <input type="date" required min="1000-01-01" max={book.today} disabled={!!original}
@@ -106,7 +109,7 @@ export function SaleEditor({book,market,currency,original,close,saved}:Props) {
       </div>
       {!lot ? <small>No tracked units on this date. Check the date or record a buy with a quantity first.</small> : <>
         <div className="sale-units">
-          <span>Available · <b>{unitText(lot.units)} {ticker}</b></span>
+          <span>Available · <b>{roll(unitText(lot.units))} {ticker}</b></span>
           <button type="button" onClick={()=>setDraft({...draft,units:unitText(lot.units)})}>Sell all</button>
         </div>
         <div className="form-grid">
@@ -136,11 +139,11 @@ export function SaleEditor({book,market,currency,original,close,saved}:Props) {
             <p role="alert" className="ledger-error">Check units, price, fee and rate. Net proceeds must be positive. Use up to 12 decimal places.</p> : null}
         <div className="settlement" aria-live="polite">
           <div><span>Units left after sale</span><b>{result ? unitText(result.after)+" "+ticker : "—"}</b></div>
-          <div><span>Cost of units sold</span><b>{result ? money(result.cashCost,unit) : "—"}</b></div>
+          <div><span>Cost of units sold</span><b>{result ? roll(money(result.cashCost,unit)) : "—"}</b></div>
           <div><span>Realised P/L</span><b className={result && result.cashProfit<0?"loss":"gain"}>
-            {result ? money(result.cashProfit,unit) : "—"}</b></div>
-          <div><span>Net proceeds · IN</span><strong>{allowed ? money(sale!.amount,unit) : "—"}</strong></div>
-          <small>{allowed ? dollars(netUsd(execution),6)+" after fees. " : ""}Records an existing sale only. No trade will be placed.</small>
+            {result ? roll(money(result.cashProfit,unit)) : "—"}</b></div>
+          <div><span>Net proceeds · IN</span><strong>{allowed ? roll(money(sale!.amount,unit)) : "—"}</strong></div>
+          <small>{allowed ? <>{roll(dollars(netUsd(execution),6))} after fees. </> : ""}Records an existing sale only. No trade will be placed.</small>
         </div>
         <details>
           <summary>Reference and notes</summary>
@@ -153,7 +156,7 @@ export function SaleEditor({book,market,currency,original,close,saved}:Props) {
         </details>
       </>}
       {error && <p role="alert" className="ledger-error">{error}</p>}
-      {deleting && original && <p role="alert">Restore {original.investment.fill.units} {ticker} and remove the {money(original.amount,unit)} credit? Later profits will be recalculated.</p>}
+      {deleting && original && <p role="alert">Restore {original.investment.fill.units} {ticker} and remove the {roll(money(original.amount,unit))} credit? Later profits will be recalculated.</p>}
       <div className="duty-modal-actions">
         {original && <button className="delete-button" type="button" disabled={book.busy}
           onClick={()=>deleting ? remove() : setDeleting(true)}><Trash2 size={15}/>{deleting?"Confirm delete":"Delete"}</button>}

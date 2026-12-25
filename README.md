@@ -62,12 +62,19 @@ places) to calculate the receipt, or type the actual amount received to
 override it. The last edited field controls the calculation. A manual rate
 is saved with that transfer; an inferred rate is for display only. The fee
 is not converted. No external transfer or exchange-rate service is involved.
+The paper plane on **Save transfer** indicates a pending record. A check
+and confetti appear only after a new transfer is successfully saved.
 
 ## Account statements and pay history
 
 Use **Starting balance** in each of SAR, MYR and PHP for money already held
 before your first recorded transaction. This is a single starting amount,
-not a monthly deposit. Each closing balance becomes next month's opening.
+not a monthly deposit. Each closing balance becomes next month's opening
+by default. In **Expenses**, select a wallet and **Set available balance**
+to switch **Include last month's balance** off for that month and currency.
+This sets its opening to zero, preserves every transaction, and carries
+the new closing amount forward. Turn it back on to include the previous
+closing cash again. A switch alone never generates a transaction.
 
 Starting with December 2026 (or the account creation month, if later),
 SAR salary is scheduled for the 25th of the month after the work month.
@@ -100,10 +107,23 @@ to prevent overwriting concurrent edits.
 ## Balances and investments
 
 **Set available balance** reconciles the selected currency to today's cash
-by recording the signed difference as a dated adjustment. It does not
+by recording the signed difference as a dated adjustment. An entered
+amount is the final cash target after applying the carry choice; both
+save together. Other months use their closing or projected month-end
+cash and a month-end adjustment. Crypto is always separate. This does not
 rewrite opening balances, income or expenses. Open an adjustment to remove
 it. **Visible currencies** in Expenses saves the selected accounts per user,
 including the calendar filter. The controls do not delete hidden entries.
+
+The selected currency card lifts continuously while visible. Quotes and
+balances roll to their actual formatted values; the animation never changes
+the ledger. Reduced motion keeps digits, the pocket and receipts static.
+Motion references: beUI [Card Folder](https://beui.dev/components/blocks/card-folder),
+[Send Button](https://beui.dev/micro-interactions/send-button),
+[Confetti](https://beui.dev/react-native/confetti) and
+[Number Animation](https://beui.dev/react-native/number). The
+[Saudi Riyal mark](https://www.sama.gov.sa/en-US/Currency/SRS/Pages/default.aspx)
+uses an inline vector for devices without a U+20C1 glyph.
 
 In **SAR → Transactions**, **IN** filters incoming funds. A confirmed
 salary appears once on its payment date, not its work month. Select the

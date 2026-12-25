@@ -1,3 +1,4 @@
+import { roll } from "./NumberTicker";
 import { COINS, purchaseDebit, type Fill } from "../lib/investment";
 import { money, type Currency } from "../lib/expenses";
 
@@ -20,7 +21,7 @@ interface Props {
 export function InvestmentFields({unit,asset,setAsset,details,toggle,fill,setFill}: Props) {
   const cost = purchaseDebit({...fill,fee:fill.fee || '0'});
   const field = (name: keyof Fill, label: string, placeholder: string) => (
-    <label className="form-field">{label}
+    <label className="form-field"><span>{roll(label)}</span>
       <input inputMode="decimal" required={name !== "fee"} placeholder={placeholder}
         value={fill[name]} onChange={e => setFill({...fill,[name]:e.target.value.trim().replace(",",".").replace(/^\./,"0.")})} />
     </label>
@@ -43,7 +44,7 @@ export function InvestmentFields({unit,asset,setAsset,details,toggle,fill,setFil
         {field("fx",unit+" per USD","Exchange rate")}
       </div>
       <div className="remit-note" aria-live="polite">
-        <strong>{cost ? money(cost,unit) + " including fees" : "Enter price, quantity and exchange rate"}</strong>
+        <strong>{cost ? <>{roll(money(cost,unit))} including fees</> : "Enter price, quantity and exchange rate"}</strong>
         <small>Cash debit = (price × quantity + fee) × rate. No trade is placed.</small>
       </div>
     </> : <small>Amount only. This reduces your {unit} balance without adding units.</small>}

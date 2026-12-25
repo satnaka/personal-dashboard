@@ -1,3 +1,4 @@
+import { roll } from "./NumberTicker";
 import { useLayoutEffect, useRef } from "react";
 import { CalendarDays, Plus } from "lucide-react";
 import {
@@ -22,9 +23,9 @@ function DayExpenses({ date, spending }: { date: string; spending: Spending }) {
       <button className="day-expense" data-currency={currency} key={currency}
         title={label} aria-label={"Expenses on " + date + ": " + label}
         onClick={() => spending.open(date, currency)}>
-        <span>{currency}</span>
-        {spent > 0 && <b>{compact(spent)}</b>}
-        {sent > 0 && <b>↗ {compact(sent)}</b>}
+        <span>{roll(currency)}</span>
+        {spent > 0 && <b>{roll(compact(spent))}</b>}
+        {sent > 0 && <b>↗ {roll(compact(sent))}</b>}
       </button>
     );
   });
@@ -50,7 +51,7 @@ function Entry({ shift, onEdit }: Pick<ViewProps, "onEdit"> & { shift: DutyShift
       <ShiftIcon type={shift.type} size={14} />
       <b>{shortLabel}</b>
       <strong>{extra || shift.type === "off" || shift.type === "toil" ? shortLabel : label.replace(" shift", "")}</strong>
-      {!isAllDay(shift) && <time>{extra ? formatHours(shift.hours) + "h" : shift.startTime}</time>}
+      {!isAllDay(shift) && <time>{extra ? roll(formatHours(shift.hours) + "h") : shift.startTime}</time>}
     </button>
   );
 }
@@ -114,7 +115,7 @@ export function Agenda({ selected, now, schedule, onNew, onDay, onEdit, spending
                     <strong>{getShiftDefinition(entry.type).label}</strong>
                     {entry.notes && <small>{entry.notes}</small>}
                   </span>
-                  <time>{shiftTime(entry)}{entry.hours > 0 && <small>{formatHours(entry.hours)}h OT</small>}</time>
+                  <time>{shiftTime(entry)}{entry.hours > 0 && <small>{roll(formatHours(entry.hours))}h OT</small>}</time>
                 </button>
               ))}
               <DayExpenses date={key} spending={spending} />

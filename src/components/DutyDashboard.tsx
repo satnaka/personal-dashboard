@@ -1,3 +1,4 @@
+import { roll } from "./NumberTicker";
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, LogOut, Menu, Moon,
@@ -175,7 +176,7 @@ export function DutyDashboard({
                 onChange={e => setVisible(e.target.checked ? [...visible, id] : visible.filter(t => t !== id))} />
               <span className="tick"><Check size={12} strokeWidth={3} /></span>
               {label}<i title={shortLabel} />
-              <span className="count">{summary.monthlyShifts.filter(s => s.type === id).length}</span>
+              <span className="count">{roll(summary.monthlyShifts.filter(s => s.type === id).length)}</span>
             </label>
           ))}
         </section>
@@ -258,7 +259,7 @@ export function DutyDashboard({
         </header>
         {filtering && (
           <div className="active-filter">
-            <span>{term ? "Search: " + query + " · " : ""}{visible.length} of {allTypes.length} duty types</span>
+            <span>{term ? "Search: " + query + " · " : ""}{roll(visible.length)} of {roll(allTypes.length)} duty types</span>
             <button onClick={reset}>Clear filters <X size={14} /></button>
           </div>
         )}
@@ -271,9 +272,9 @@ export function DutyDashboard({
         </section>
         <footer className="calendar-footer">
           <div className="stats" aria-label={"Monthly totals for " + monthLabel(selected)}>
-            <span><CalendarDays />{summary.dutyCount} <span>duties</span></span>
-            <span><Moon />{summary.nightCount} <span>nights</span></span>
-            <span><Clock3 />{formatHours(summary.overtimeHours)}h OT</span>
+            <span><CalendarDays />{roll(summary.dutyCount)} <span>duties</span></span>
+            <span><Moon />{roll(summary.nightCount)} <span>nights</span></span>
+            <span><Clock3 />{roll(formatHours(summary.overtimeHours))}h OT</span>
           </div>
           <div className="expenses-shortcut">
             <button className="secondary-button" aria-label="Expenses" onClick={() => setExpenses({currency:"SAR"})}>

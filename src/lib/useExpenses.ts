@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DutyShift, SalarySettings } from "./duty";
 import { automaticPay, pendingMonths } from "./payroll";
-import { CURRENCIES, calendarTotals, statements, type Change, type Trade, type Ledger, type LedgerEntry, type SalaryPayment, type OpeningBalance } from "./expenses";
+import { CURRENCIES, calendarTotals, statements, type Adjustment, type Change, type Trade, type Ledger, type LedgerEntry, type SalaryPayment, type OpeningBalance } from "./expenses";
 
 async function request<T>(username: string, month: string, change: Change | {action:"sync-payroll";offset:number}): Promise<T> {
   const res = await fetch("/api/expenses?month=" + month, {
@@ -43,12 +43,15 @@ export function useExpenses(username: string, month: string, today: string, shif
     return () => { active = false; };
   }, [key, username, month, refresh, today]);
 
-  async function commit(change: Change) {
+  async function commit(change: Change, afterSave?: () => Promise<void>) {
     if (!data || busy) throw new Error("Please wait for expenses to load.");
     setBusy(true);
     setError("");
     try {
-      const result = await request<{entry?: LedgerEntry}>(username, month, change);
+      const result = await request<{entry?: LedgerEntry; adjustment?: Adjustment}>(username, month, change);
+      // Finish the confirmation inside the native modal before showing the receipt behind it.
+      if (afterSave) await afterSave();
+      if (result.adjustment) setReceipt(result.adjustment);
       if (change.action === "save" && change.entry.revision === 0 && result.entry &&
           "date" in result.entry) setReceipt(result.entry);
       setLedger(current => {
@@ -59,6 +62,12 @@ export function useExpenses(username: string, month: string, today: string, shif
         if (saved?.kind === "investment-settings") return { ...current, settings: saved };
         if (saved?.kind === "currency-settings") return { ...current, view:saved };
         const ids = current.order ?? current.entries.map(e => e.id);
+        if (saved?.kind === "carry") {
+          const carry = [saved,...(current.carry ?? []).filter(rule=>rule.id!==id)];
+          const extra = result.adjustment;
+          return extra ? {...current,carry,funds:[extra,...(current.funds ?? [])],order:[extra.id,...ids]}
+            : {...current,carry};
+        }
         const order = !saved ? ids.filter(key => key !== id) : ids.includes(id) ? ids : [id,...ids];
         if (id.includes(":")) {
           const funds = (current.funds ?? []).filter(entry => entry.id !== id);

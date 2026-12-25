@@ -51,6 +51,29 @@ it("separates spot market movement from personal P/L and preserves masking, sort
   expect(spot).not.toHaveTextContent("$250.00");
 });
 
+it("rolls changed quote digits in place, including moves across a dollar boundary",()=>{
+  vi.stubGlobal("fetch",vi.fn(async()=>Response.json({prices:[]})));
+  const now = Date.now();
+  const view = (usd:number,hidden=false) => {
+    const quotes = readQuotes({ripple:{usd,last_updated_at:Math.floor(now/1000)}},now);
+    return <PortfolioTable book={holdings([],settings,"2026-12-24",quotes)} market={{...initialMarket,quotes}}
+      prices={vi.fn()} add={vi.fn()} sell={vi.fn()} log={vi.fn()} hidden={hidden}/>;
+  };
+  const {rerender} = render(view(0.987654));
+  const price = screen.getByText("$0.987654");
+  const units = price.querySelector(".reels i:not([data-mark])") as HTMLElement;
+  expect(units.style.getPropertyValue("--step")).toBe("0");
+  rerender(view(1.23));
+  expect(screen.getByText("$1.23")).toBe(price);
+  expect(units).toBeInTheDocument();
+  expect(units.style.getPropertyValue("--step")).toBe("-1");
+  rerender(view(0.901234));
+  expect(screen.getByText("$0.901234")).toBe(price);
+  expect(units.style.getPropertyValue("--step")).toBe("0");
+  rerender(view(0.901234,true));
+  expect(price).not.toBeInTheDocument();
+});
+
 it("keeps the forecast linked to the selected asset, month and DCA scenario",()=>{
   render(<InvestmentPlan data={simulate(settings)!} plan={settings.plan!} asb={false} edit={vi.fn()}/>);
   const plot = screen.getByRole("region",{name:"Price paths"});

@@ -100,22 +100,80 @@
 .expense-month button:nth-child(2) { min-width:114px }
 .expense-month .icon svg { width:16px }
 .currency-rail {
-  display:grid; position:relative; grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:12px; padding:2px; margin-inline:-2px;
+  display:grid; position:relative; grid-template-columns:repeat(auto-fit,minmax(0,1fr));
+  gap:14px; padding:2px; margin-inline:-2px;
 }
 .currency-rail button {
-  position:relative; text-align:left; padding:18px 19px; background:var(--side);
-  box-shadow:inset 0 0 0 1px var(--line); border-radius:19px; min-height:135px;
-  display:flex; flex-direction:column; justify-content:center; overflow-wrap:anywhere;
+  position:relative; isolation:isolate; text-align:left; color:white; border-radius:20px;
+  height:197px; container-type:inline-size;
+  --face:#00804b; --shade:#005635; --leather:#00452c; --accent-ink:white;
+  --art:repeating-radial-gradient(ellipse at 120% 125%,transparent 0 8px,#ffffff26 9px,transparent 10px);
 }
-.currency-rail button[aria-pressed=true],.currency-rail button:hover {
-  background:color-mix(in srgb,var(--unit) 4%,var(--bg)); box-shadow:inset 0 0 0 1.5px var(--unit);
+.currency-rail [data-currency="MYR"] {
+  --face:#123990; --shade:#071653; --leather:#081741; --accent-ink:#ffdc3c;
+  --art:repeating-linear-gradient(-39deg,#e2243c 0 8px,#fff 8px 14px);
 }
-.rail-unit { width:100%; color:var(--muted); font-size:12px }
-.rail-unit svg { margin-left:auto; color:var(--unit); stroke-width:2.5 }
-.rail-unit b { color:var(--unit); font-size:13px }
-.currency-rail strong { margin-top:15px; font-size:clamp(22px,2.2vw,28px); letter-spacing:-.05em; position:relative; z-index:1 }
-.mini-bars { display:flex; gap:3px; position:absolute; bottom:21px; right:18px; width:30%; height:43px }
+.currency-rail [data-currency="PHP"] {
+  --face:#d51e39; --shade:#a50e2d; --leather:#073584; --accent-ink:#ffe05a;
+  --art:linear-gradient(125deg,transparent 48%,#fff 48.3% 59%,#0649ac 59.3%);
+}
+.currency-rail button::before {
+  content:""; position:absolute; inset:52px 0 0; background:var(--leather); border-radius:19px;
+  box-shadow:inset 0 2px 2px #ffffff36,0 5px 10px -6px #10182866;
+}
+.wallet-card {
+  display:block; position:absolute; inset:23px 9px 17px; border-radius:15px; padding:17px clamp(13px,5.2cqw,22px);
+  background:linear-gradient(125deg,var(--face),var(--shade)); overflow:hidden;
+  box-shadow:inset 0 1px 1px #ffffff30,0 3px 8px #0003;
+}
+.wallet-card::before,.wallet-card::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+}
+.wallet-card::before {
+  left:42%; background:var(--art); mask-image:linear-gradient(120deg,transparent 28%,#000 80%);
+}
+.wallet-card::after {
+  background:repeating-radial-gradient(ellipse at -18% -150%,transparent 0 8px,#ffffff14 9px,transparent 10px);
+}
+.rail-unit { position:relative; width:100%; font-size:12px; line-height:20px; z-index:1 }
+.rail-unit b { color:var(--accent-ink); letter-spacing:.055em; font-size:14px }
+.rail-unit > svg { margin-left:auto; color:var(--shade); background:#fff; padding:3px; width:20px; height:20px; border-radius:50%; stroke-width:3 }
+.wallet-card strong {
+  display:block; margin-top:11px; font-size:clamp(24px,9cqw,34px); font-weight:600; line-height:1.18;
+  letter-spacing:-.045em; position:relative; z-index:1; overflow-wrap:anywhere;
+}
+.wallet-card strong.long-balance { font-size:clamp(15px,6.5cqw,25px) }
+.wallet-pocket {
+  isolation:isolate; z-index:2;
+  display:flex; position:absolute; inset:auto 0 0; height:81px; padding:15px clamp(17px,6cqw,28px) 0;
+  justify-content:space-between; gap:7px; align-items:center;
+}
+.wallet-pocket > svg {
+  position:absolute; inset:0; width:100%; height:100%; z-index:-1; color:var(--leather);
+  filter:drop-shadow(0 -2px 3px #0003);
+}
+.wallet-pocket > small { color:white; font-size:12px; font-weight:500 }
+.wallet-pocket .price-move { margin:0; flex-wrap:wrap; justify-content:end; color:white; gap:2px 4px }
+.wallet-pocket .price-move > span { color:#ffffffcf }
+.wallet-pocket .price-move[data-direction=up] { color:#94ffd5 }
+.wallet-pocket .price-move[data-direction=down] { color:#ffb6bd }
+.currency-rail .mini-bars { display:flex; gap:3px; width:29%; height:27px }
+.currency-rail .mini-bars > i { background:#ffffff24 }
+.currency-rail .mini-bars i i { background:var(--accent-ink) }
+.currency-rail button:is([aria-pressed=true],:focus-visible) .wallet-card { transform:translateY(-15px) }
+.currency-rail button[aria-pressed=true] .wallet-pocket { height:73px }
+@media (prefers-reduced-motion:no-preference) {
+  .wallet-card,.wallet-pocket { transition:transform .34s cubic-bezier(.2,.85,.24,1),height .34s ease-out }
+  .currency-rail button[aria-pressed=true] .wallet-card { animation:wallet-lift 3.6s ease-in-out infinite }
+  .currency-rail button[aria-pressed=true] .wallet-pocket { animation:pocket-squeeze 3.6s ease-in-out infinite }
+  @keyframes wallet-lift { 0%,100% { translate:0 0 } 50% { translate:0 -6px } }
+  @keyframes pocket-squeeze { 50% { transform:translateY(1px) scale(.988,.96) } }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .currency-rail button:hover .wallet-card { transform:translateY(-13px) }
+  .currency-rail button:hover .wallet-pocket { height:73px }
+}
+.market-controls.carry-toggle { margin:0; gap:4px 10px }
 .mini-bars > i,.daily-bars button > i,.spend-breakdown i { border-radius:8px; background:color-mix(in srgb,var(--unit) 8%,transparent) }
 .mini-bars i,.daily-bars i,.spend-breakdown i { display:flex; flex:1; flex-direction:column; justify-content:flex-end }
 .mini-bars i i,.daily-bars i i,.spend-breakdown i i { flex:none; background:var(--unit); border-radius:inherit; animation:appear .25s both }
@@ -152,8 +210,8 @@
 .flow-total span { gap:3px }
 .flow-total span:first-child,.transaction-row[data-credit=true] strong { color:var(--in) }
 .flow-total > div { width:100%; height:6px; border-radius:6px; overflow:hidden; display:flex; background:var(--hover) }
-.flow-total i { background:var(--out) }
-.flow-total i:first-child { background:var(--in) }
+.flow-total > div > i { background:var(--out) }
+.flow-total > div > i:first-child { background:var(--in) }
 .transaction-group header {
   position:sticky; top:0; z-index:1; background:var(--bg); padding-block:19px 8px;
   font-size:12px; font-weight:500; color:var(--muted); justify-content:space-between;
@@ -171,15 +229,13 @@
 }
 .transaction-row:hover { background:var(--side) }
 .transaction-row > i { display:grid; place-items:center; width:39px; height:39px; border-radius:50%; background:var(--hover) }
-.transaction-row[data-credit=true] i { color:var(--in); background:color-mix(in srgb,var(--in) 10%,var(--bg)) }
+.transaction-row[data-credit=true] > i { color:var(--in); background:color-mix(in srgb,var(--in) 10%,var(--bg)) }
 .transaction-row b,.transaction-row small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .transaction-row small { margin-top:2px }
 .transaction-row > svg { color:var(--subtle) }
 .history-empty { display:grid; text-align:center; justify-items:center; padding-block:48px; gap:8px; font-size:13px }
 .history-empty button { color:var(--unit); padding:6px }
 @media (max-width:960px) {
-  .currency-rail button { padding:16px }
-  .mini-bars { right:14px; gap:2px }
   .ledger-columns { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
   .expense-heading { gap:10px }
   .expense-actions button { padding-inline:12px }
@@ -201,12 +257,11 @@
   .expense-actions { width:100%; gap:6px }
   .expense-actions button { flex:1 1 auto; min-height:40px; padding-inline:7px; font-size:12px; gap:4px }
   .currency-rail {
-    display:flex; gap:9px; margin-inline:-16px; padding:4px 16px;
+    display:flex; gap:12px; margin-inline:-16px; padding:6px 16px 10px;
     overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none;
   }
   .currency-rail button { flex:0 0 clamp(226px,68vw,300px); min-height:122px; scroll-snap-align:center }
   .currency-rail button:focus-visible { outline-offset:-4px }
-  .currency-rail strong { margin-top:10px }
   .ledger-columns { display:flex; flex-direction:column; margin-top:19px; gap:24px }
   .spend-chart { padding-block:15px; margin-bottom:14px }
   .spend-chart > strong { font-size:19px }
@@ -263,8 +318,6 @@
 .payment-list svg { color:var(--muted) }
 .statement-amount { text-align:right }
 .statement-amount small { font-size:11px }
-.currency-rail button strong { max-width:65%; line-height:1.18; margin-bottom:4px }
-.currency-rail button strong.long-balance { font-size:clamp(15px,1.55vw,20px) }
 @media (max-width:760px) {
   .balance-sheet { gap:7px; padding-bottom:15px }
   .pay-history { padding:16px 16px max(22px,env(safe-area-inset-bottom)) }

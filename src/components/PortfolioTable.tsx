@@ -1,3 +1,4 @@
+import { roll } from "./NumberTicker";
 import { Fragment, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, Plus } from "lucide-react";
 import { money } from "../lib/expenses";
@@ -41,7 +42,7 @@ export function PortfolioTable({book,market,hidden,add,sell,prices,log}:Props) {
   const [sort,setSort] = useState<{key:SortKey;asc:boolean}>({key:"value",asc:false});
   const [expanded,expand] = useState("");
   const history = useHistory(!hidden,period);
-  const show = (text:string)=>hidden ? masked : text;
+  const show = (text:string)=>hidden ? masked : roll(text);
   const rows = positions.map(p=>{
     const coin = coinFor(p.asset);
     const quote = coin && market.quotes[coin]?.USD;
@@ -69,7 +70,7 @@ export function PortfolioTable({book,market,hidden,add,sell,prices,log}:Props) {
     </header>
     <dl className="position-summary">
       <div><dt>Market value · USD</dt><dd>{show(closed ? usd(0) : value===null ? "—" : usd(value))}</dd>
-        <small>{move===null || hidden ? "Tracked units only" : signed(move)+" · 24h"}</small></div>
+        <small>{move===null || hidden ? "Tracked units only" : <>{roll(signed(move))} · 24h</>}</small></div>
       <div><dt>Unrealised P/L</dt><dd className={tones(profit,hidden)}>{show(closed ? usd(0) : profit===null?"—":signed(profit))}</dd>
         <small>Cost {show(usd(cost))} incl. fees</small></div>
       <div><dt>Realised P/L</dt><dd className={tones(realised,hidden)}>{show(signed(realised))}</dd>
@@ -90,7 +91,7 @@ export function PortfolioTable({book,market,hidden,add,sell,prices,log}:Props) {
       : !table ? rows.map(p=><div className="spot-row" key={p.asset}>
         <Token symbol={p.coin ?? p.asset}/>
         <div><b>{p.coin ? coinNames[p.coin] : p.asset}</b>
-          <small>{show(quantity(p.units))} {p.asset} · {show(p.value===null?"—":usd(p.value))}</small></div>
+          <small>{hidden ? masked+" "+p.asset : roll(quantity(p.units)+" "+p.asset+" ·")} {show(p.value===null?"—":usd(p.value))}</small></div>
         <div><b className={tones(p.profit,hidden)}>{show(p.profit===null ? "—" : signed(p.profit))}</b>
           <small>Avg. {show(usd(p.average,p.average<1?6:2))}</small></div>
         <button className="secondary-button" onClick={()=>add(p.asset)}>Add</button>
@@ -156,7 +157,7 @@ export function PortfolioTable({book,market,hidden,add,sell,prices,log}:Props) {
           <div className="spot-identity">
             <Token symbol={coin}/>
             <div><b>{coinNames[coin]}</b><small>{coin} / USD</small></div>
-            {!hidden && <span className={tones(change,false)}>{change===null ? "—" : (change>0?"+":"")+percent(change)}</span>}
+            {!hidden && <span className={tones(change,false)}>{change===null ? "—" : roll((change>0?"+":"")+percent(change))}</span>}
           </div>
           <div className="spot-price">
             <div><small>Spot price</small><strong>{show(q?usd(q.price,q.price<1?6:2):"—")}</strong></div>

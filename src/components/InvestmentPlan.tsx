@@ -1,3 +1,4 @@
+import { roll } from "./NumberTicker";
 import { useLayoutEffect, useRef, useState } from "react";
 import { COINS, scenarios, sensitivity, type DcaPlan, type Simulation } from "../lib/investment";
 import { dollars, figure, percent, rm } from "../lib/holdings";
@@ -26,43 +27,43 @@ export function InvestmentPlan({plan,data,asb,edit}: Props) {
       {data.outcomes.map((r,i)=><button key={r.name} aria-pressed={mode===i} onClick={()=>choose(i)}
         aria-label={r.name+" "+rm(asb?r.annual:r.total)+(asb?" annual dividend":" equity")}>
         <span><i data-hue={i}/>{r.name}</span>
-        <b>{rm(asb?r.annual:r.total)}</b>
-        <small>{asb ? "Annual · "+rm(r.annual/12)+" monthly avg." : "Equity · "+figure(r.multiple)+"× capital"}</small>
+        <b>{roll(rm(asb?r.annual:r.total))}</b>
+        <small>{asb ? <>Annual · {roll(rm(r.annual/12))} monthly avg.</> : <>Equity · {roll(figure(r.multiple))}× capital</>}</small>
       </button>)}
     </div>
     {asb ? <>
       <dl className="fund-returns">
-        <div><dt>Exit profit / loss</dt><dd>{rm(row.profit)}</dd></div>
-        <div><dt>Reinvested</dt><dd>{rm(row.deposited)}</dd></div>
-        <div><dt>Remaining profit</dt><dd>{rm(row.outside)}</dd></div>
-        <div><dt>Monthly average</dt><dd>{rm(row.annual/12)}</dd></div>
+        <div><dt>Exit profit / loss</dt><dd>{roll(rm(row.profit))}</dd></div>
+        <div><dt>Reinvested</dt><dd>{roll(rm(row.deposited))}</dd></div>
+        <div><dt>Remaining profit</dt><dd>{roll(rm(row.outside))}</dd></div>
+        <div><dt>Monthly average</dt><dd>{roll(rm(row.annual/12))}</dd></div>
       </dl>
       <div className="plan-table"><table>
         <thead><tr><th>Fund</th><th>Room left before</th><th>Deposit</th><th>Rate</th><th>Annual dividend</th></tr></thead>
         <tbody>{plan.funds.map((f,i)=><tr key={i}><th>{i===0 ? "ASB" : "ASB 2"}</th>
-          <td>{rm(Math.max(0,f.limit-f.balance))}</td><td>{rm(row.deposits[i])}</td>
-          <td>{f.rate}%</td><td>{rm(row.dividends[i])}</td></tr>)}</tbody>
+          <td>{roll(rm(Math.max(0,f.limit-f.balance)))}</td><td>{roll(rm(row.deposits[i]))}</td>
+          <td>{roll(f.rate)}%</td><td>{roll(rm(row.dividends[i]))}</td></tr>)}</tbody>
       </table></div>
       <h2>Dividend sensitivity</h2>
-      <p>Same rate for both accounts on the smallest deposit across the three scenarios: {rm(data.minimum)}.</p>
+      <p>Same rate for both accounts on the smallest deposit across the three scenarios: {roll(rm(data.minimum))}.</p>
       <div className="plan-table"><table>
         <thead><tr><th>Rate</th><th>Annual</th><th>Monthly average</th></tr></thead>
-        <tbody>{sensitivity.map(rate=><tr key={rate}><th>{rate}%</th>
-          <td>{rm(data.minimum*rate/100)}</td><td>{rm(data.minimum*rate/1200)}</td></tr>)}</tbody>
+        <tbody>{sensitivity.map(rate=><tr key={rate}><th>{roll(rate)}%</th>
+          <td>{roll(rm(data.minimum*rate/100))}</td><td>{roll(rm(data.minimum*rate/1200))}</td></tr>)}</tbody>
       </table></div>
     </> : <>
       <dl className="fund-returns">
-        <div><dt>Profit / loss</dt><dd>{rm(row.profit)}</dd></div>
-        <div><dt>Return</dt><dd>{percent(row.profit/data.capital)}</dd></div>
-        <div><dt>Target reached</dt><dd>{plan.targetPct}%</dd></div>
-        <div><dt>Drop before recovery</dt><dd>{plan.dropPct}% · {dateFor(plan.bottom)}</dd></div>
+        <div><dt>Profit / loss</dt><dd>{roll(rm(row.profit))}</dd></div>
+        <div><dt>Return</dt><dd>{roll(percent(row.profit/data.capital))}</dd></div>
+        <div><dt>Target reached</dt><dd>{roll(plan.targetPct)}%</dd></div>
+        <div><dt>Drop before recovery</dt><dd>{roll(plan.dropPct)}% · {dateFor(plan.bottom)}</dd></div>
       </dl>
       <div className="plan-table"><table>
         <thead><tr><th>Asset</th><th>Allocation</th><th>Monthly</th><th>Capital</th><th>Exit price</th><th>Equity</th><th>Profit / loss</th></tr></thead>
-        <tbody>{COINS.map((a,i)=><tr key={a}><th>{a}</th><td>{plan.weights[i]}%</td>
-          <td>{rm(data.contributions[i])}</td><td>{rm(data.contributions[i]*plan.months)}</td>
-          <td>{dollars(data.targets[i],8)}</td><td>{rm(row.equity[i])}</td>
-          <td>{rm(row.equity[i]-data.contributions[i]*plan.months)}</td></tr>)}</tbody>
+        <tbody>{COINS.map((a,i)=><tr key={a}><th>{a}</th><td>{roll(plan.weights[i])}%</td>
+          <td>{roll(rm(data.contributions[i]))}</td><td>{roll(rm(data.contributions[i]*plan.months))}</td>
+          <td>{roll(dollars(data.targets[i],8))}</td><td>{roll(rm(row.equity[i]))}</td>
+          <td>{roll(rm(row.equity[i]-data.contributions[i]*plan.months))}</td></tr>)}</tbody>
       </table></div>
       <PricePaths data={data} plan={plan} mode={mode} choose={choose} asset={asset} setAsset={setAsset}/>
       <details>
@@ -70,8 +71,8 @@ export function InvestmentPlan({plan,data,asb,edit}: Props) {
         <div className="plan-table"><table>
           <thead><tr><th>Month</th><th>t</th><th>Buy</th>{scenarios.map(n=><th key={n}>{n}</th>)}</tr></thead>
           <tbody>{data.schedule.map(r=><tr key={r.t}><th>{dateFor(r.t)}</th>
-            <td>{r.t}</td><td>{r.buy ? rm(data.contributions[asset]) : "—"}</td>
-            {r.prices.map((prices,j)=><td key={j}>{r.t>plan.exit ? "—" : dollars(prices[asset],8)}</td>)}
+            <td>{roll(r.t)}</td><td>{r.buy ? roll(rm(data.contributions[asset])) : "—"}</td>
+            {r.prices.map((prices,j)=><td key={j}>{r.t>plan.exit ? "—" : roll(dollars(prices[asset],8))}</td>)}
           </tr>)}</tbody>
         </table></div>
       </details>
@@ -118,10 +119,10 @@ function PricePaths({data,plan,mode,choose,asset,setAsset}: {
     </header>
     <div className="forecast-body">
       <div className="forecast-reading">
-        <div><strong>{usd(values[mode])}</strong>
+        <div><strong>{roll(usd(values[mode]))}</strong>
           <small>{COINS[asset]} · {dateFor(row.t)} · {phase(index)} · {scenarios[mode]}</small>
         </div>
-        <span>Range {usd(Math.min(...values))} – {usd(Math.max(...values))}</span>
+        <span>Range {roll(usd(Math.min(...values)))} – {roll(usd(Math.max(...values)))}</span>
       </div>
       <div className="forecast-scroll" ref={scroll}>
         <div className="forecast-bars" style={{minWidth:rows.length*19}}>
@@ -152,10 +153,10 @@ function PricePaths({data,plan,mode,choose,asset,setAsset}: {
       </div>
       <dl>
         {scenarios.map((name,j)=><div key={name} data-chosen={j===mode}>
-          <dt>{name}</dt><dd>{usd(values[j])}</dd>
+          <dt>{name}</dt><dd>{roll(usd(values[j]))}</dd>
         </div>)}
       </dl>
-      <small>Simulated prices · Pale bars show the highest scenario. Exit target: {usd(end)} in {dateFor(plan.exit)}.
+      <small>Simulated prices · Pale bars show the highest scenario. Exit target: {roll(usd(end))} in {dateFor(plan.exit)}.
         {mode===0 && " Flat shows the buy price before the exit jump."}</small>
     </div>
   </section>;

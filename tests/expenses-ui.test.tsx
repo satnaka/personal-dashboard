@@ -24,6 +24,13 @@ beforeEach(() => {
     else if (change.action === "save") {
       change.entry.revision++;
       if (change.entry.kind === "currency-settings") book.view = change.entry;
+      else if (change.entry.kind === "carry") {
+        book.carry = [change.entry,...(book.carry ?? []).filter(rule=>rule.id !== change.entry.id)];
+        if (change.adjustment) {
+          change.adjustment.revision++;
+          book.funds = [change.adjustment,...(book.funds ?? [])];
+        }
+      }
       else if (change.entry.kind === "salary-skip") {
         book.skipped=[change.entry];
         book.funds=book.funds?.filter(e=>e.id!==change.entry.id);
@@ -72,6 +79,33 @@ it("reconciles current cash and hides an account without exposing owner tools",a
   expect(await screen.findByRole("button",{name:"SAR expenses"})).toHaveTextContent("471.23");
   expect(screen.queryByRole("button",{name:"MYR expenses"})).toBeNull();
 },20000);
+
+it("lets a user choose the opening separately from the final balance",async()=>{
+  book.funds=[{kind:"opening",id:"opening:SAR",currency:"SAR",amount:40000,revision:1}];
+  click("Expenses");
+  const sar = () => screen.findByRole("button",{name:"SAR expenses"});
+  await sar();
+  click("Refresh expenses");
+  expect(await sar()).toHaveTextContent("400.00");
+  click("Set available balance");
+  const toggle = ()=>fireEvent.click(screen.getByRole("switch",{name:"Include last month's balance"}));
+  toggle();
+  expect(screen.getByLabelText("Available now (SAR)")).toHaveValue("0.00");
+  fill("Available now (SAR)","52.75");
+  click("Save balance");
+  await screen.findByText("Opening balance · Carry off");
+  expect(await sar()).toHaveTextContent("52.75");
+  expect(book.funds[0]).toMatchObject({kind:"adjustment",amount:5275,date:"2026-12-24"});
+  click("Refresh expenses");
+  expect(await sar()).toHaveTextContent("52.75");
+  click("Set available balance");
+  toggle();
+  expect(screen.getByLabelText("Available now (SAR)")).toHaveValue("452.75");
+  click("Save balance");
+  await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+  expect(book.funds).toHaveLength(2);
+  expect(await sar()).toHaveTextContent("452.75");
+},15000);
 
 it("recognises investment expenses, opens the matched purchase, and reverses a deleted debit", async()=>{
   book.investmentsEnabled = true;
@@ -359,7 +393,10 @@ it("quotes in the selected currency, preserves the manual rate, and accepts an a
   fill("Sent (SAR)","100");
   expect(screen.getByLabelText("Amount received")).toHaveValue("1512.35");
   click("Save transfer");
-  await screen.findByText("Home");
+  expect(screen.getByRole("button",{name:"Saving"})).toBeDisabled();
+  expect(document.querySelector(".transfer-confetti")).toBeNull();
+  await screen.findByText("Home",{}, {timeout:3500});
+  expect(document.querySelectorAll(".transfer-confetti i")).toHaveLength(80);
   expect(screen.getByRole("status")).toHaveTextContent("−SAR 105.00 → +PHP 1,512.35");
   expect(book.entries[0]).toMatchObject({destination:"PHP", exchangeRate:"15.12345678",received:151235,fee:500});
   click("PHP expenses");
@@ -372,6 +409,23 @@ it("quotes in the selected currency, preserves the manual rate, and accepts an a
   expect(book.entries).toHaveLength(1);
   expect(book.entries[0]).toMatchObject({received:150000});
   expect(book.entries[0]).not.toHaveProperty("exchangeRate");
+},15000);
+
+it("does not celebrate a failed transfer or submit it twice",async()=>{
+  click("Expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Record transfer");
+  fill("Sent (SAR)","10");
+  fill("Amount received","12");
+  fill("Recipient","Test");
+  vi.mocked(fetch).mockClear().mockResolvedValueOnce(Response.json({error:"Could not record transfer."},{status:409}));
+  const save = screen.getByRole("button",{name:"Save transfer"});
+  fireEvent.click(save);
+  fireEvent.click(save);
+  await screen.findByText("Could not record transfer.");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button",{name:"Save transfer"})).toBeEnabled();
+  expect(document.querySelector(".transfer-confetti")).toBeNull();
 },15000);
 
 it("updates salary exactly once for a transfer and restores it on deletion", async () => {
@@ -388,7 +442,7 @@ it("updates salary exactly once for a transfer and restores it on deletion", asy
   fill("Amount received","1177");
   fill("Recipient","Family");
   click("Save transfer");
-  await screen.findByText("Family");
+  await screen.findByText("Family",{}, {timeout:3500});
   click("Pay summary");
   const dialog = screen.getByRole("dialog");
   expect(dialog).toHaveTextContent("SAR 10,995.00");

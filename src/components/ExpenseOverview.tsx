@@ -1,3 +1,4 @@
+import { roll } from "./NumberTicker";
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { dateLabel } from "../lib/calendar";
@@ -8,7 +9,7 @@ import {
   amountText, daysInMonth, money, type Account, type Currency, type Posting
 } from "../lib/expenses";
 
-const names = { SAR: "Saudi riyal", MYR: "Malaysian ringgit", PHP: "Philippine peso" };
+const names = { SAR: "Saudi Riyal", MYR: "Malaysian Ringgit", PHP: "Philippine Peso" };
 export const masked = "••••••";
 
 function dailyExpenses(items: Posting[], month: string) {
@@ -34,8 +35,11 @@ export function CurrencyAccounts({ accounts, currency, month, hidden, choose, pe
   useEffect(() => {
     const el = rail.current!;
     const card = el.querySelector<HTMLElement>('[aria-pressed="true"]')!;
-    el.scrollLeft = card.offsetLeft - (el.clientWidth - card.clientWidth) / 2;
-  }, [currency]);
+    const center = () => { el.scrollLeft = card.offsetLeft - (el.clientWidth - card.clientWidth) / 2; };
+    center();
+    window.addEventListener("resize",center);
+    return () => window.removeEventListener("resize",center);
+  }, [currency,accounts.length]);
   return (
     <div className="currency-rail" ref={rail} role="group" aria-label="Expense accounts">
       {accounts.map(a => {
@@ -50,11 +54,19 @@ export function CurrencyAccounts({ accounts, currency, month, hidden, choose, pe
           <button key={a.currency} aria-pressed={active} data-currency={a.currency}
             data-direction={movement(investment)} data-priced={investment?.value != null}
             aria-label={a.currency + " expenses"} aria-describedby={"balance-"+a.currency} onClick={() => choose(a.currency)}>
-            <span className="rail-unit"><b>{a.currency}</b> {names[a.currency]}
-              {active && <Check size={15} />}</span>
-            <strong id={"balance-"+a.currency} className={!hidden && amountText(total).length > 9 ? "long-balance" : undefined}>
-              {hidden ? masked : amountText(total)}
-            </strong>
+            <span className="wallet-card">
+              <span className="rail-unit"><b>{roll(a.currency)}</b> {names[a.currency]}
+                {active && <Check size={16} aria-hidden />}</span>
+              <strong id={"balance-"+a.currency} className={!hidden && amountText(total).length > 9 ? "long-balance" : undefined}>
+                {hidden ? masked : roll(amountText(total))}
+              </strong>
+            </span>
+            <span className="wallet-pocket">
+              <svg aria-hidden="true" viewBox="0 0 320 78" preserveAspectRatio="none">
+                <path fill="currentColor" d="M0 9 Q0 1 9 2 L85 11 Q160 20 235 11 L311 2 Q320 1 320 9 V58 Q320 78 300 78 H20 Q0 78 0 58Z"/>
+                <path fill="none" stroke="white" strokeOpacity=".46" strokeDasharray="3 4" strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke" d="M7 10 L85 18 Q160 27 235 18 L313 10 V57 Q313 71 299 71 H21 Q7 71 7 57Z"/>
+              </svg>
             {investment?.value != null ? <>
               <small>Available balance · Cash + crypto</small>
               <PriceMove investment={investment}/>
@@ -67,6 +79,7 @@ export function CurrencyAccounts({ accounts, currency, month, hidden, choose, pe
               </i>)}
             </span>
             </>}
+            </span>
           </button>
         );
       })}
@@ -100,7 +113,7 @@ export function SpendingChart({ account, hidden, month, day, chooseDay }: ChartP
         <h2>Daily spending</h2>
         <small>{current ? dateLabel(parseDateKey(current), {day:"numeric", month:"short"}) : "Monthly total"}</small>
       </div>
-      <strong>{hidden ? masked : money(current ? daily[index] : account.spent, account.currency)}</strong>
+      <strong>{hidden ? masked : roll(money(current ? daily[index] : account.spent, account.currency))}</strong>
       <div className="daily-bars" onMouseLeave={() => setPreview("")}>
         {daily.map((amount,i) => {
           const key = month + "-" + String(i + 1).padStart(2, "0");
@@ -117,14 +130,14 @@ export function SpendingChart({ account, hidden, month, day, chooseDay }: ChartP
       </div>
       {categories.length > 0 && <button className="breakdown-toggle" aria-expanded={showCategories}
         onClick={() => setShowCategories(value => !value)}>
-        {showCategories ? "Hide categories" : "View by category"} · {categories.length}
+        {showCategories ? "Hide categories" : "View by category"} · {roll(categories.length)}
       </button>}
       {categories.length > 0 && <div className="spend-breakdown" data-open={showCategories}>
         {categories.map(([label,total]) => (
           <div key={label}>
             <span>{label}</span>
             <i>{!hidden && <i style={{width: (100 * total / account.spent) + "%"}} />}</i>
-            <b>{hidden ? masked : amountText(total)}</b>
+            <b>{hidden ? masked : roll(amountText(total))}</b>
           </div>
         ))}
       </div>}

@@ -3,6 +3,47 @@
   --flow:var(--danger);
 }
 .receipt-rain[data-flow="in"] { --flow:#098064 }
+.transfer-confetti i {
+  position:absolute; top:82%; left:50%; width:8px; height:13px; border-radius:1px;
+  animation:paper-throw var(--life) var(--delay) both, paper-flutter var(--life) linear var(--delay) both;
+}
+.transfer-confetti i:nth-child(3n) { width:6px; height:9px }
+.transfer-confetti i:nth-child(5n) { border-radius:50%; height:8px }
+@keyframes paper-throw {
+  0% { translate:0 0; animation-timing-function:cubic-bezier(.15,.72,.45,1) }
+  32% { translate:calc(var(--x)*.82) var(--rise); animation-timing-function:cubic-bezier(.38,0,.56,.9) }
+  100% { translate:var(--x) 26dvh }
+}
+@keyframes paper-flutter {
+  from { transform:rotate(0) rotateX(0) }
+  80% { opacity:1 }
+  to { transform:rotate(var(--spin)) rotateX(1080deg); opacity:0 }
+}
+.transaction-form .transfer-save { position:relative; min-width:144px; overflow:hidden; border-radius:99px }
+.transfer-save > span { display:flex; position:relative; align-items:center; justify-content:center; gap:2px; width:17px }
+.transfer-save[data-flight=saving] .lucide-send { position:absolute }
+.transfer-save .flight-path { position:absolute; left:-2px; bottom:-12px; stroke-dasharray:1; stroke-dashoffset:1 }
+.transfer-save i { width:3px; height:3px; border-radius:50%; background:currentColor }
+.transaction-form .transfer-save:disabled { opacity:1 }
+.transaction-form .transfer-save[data-flight=saved] { background:#00734c; color:white }
+@media (prefers-reduced-motion:no-preference) {
+  .transfer-save[data-flight=saving] .lucide-send { animation:takeoff .52s ease-in both }
+  .transfer-save .flight-path { animation:contrail .46s .1s ease-in-out both }
+  .transfer-save i { animation:send-wave .62s ease-in-out infinite both; animation-delay:.36s }
+  .transfer-save i:nth-last-child(2) { animation-delay:.43s }
+  .transfer-save i:last-child { animation-delay:.5s }
+  .transfer-save[data-flight=idle] .lucide-send { animation:plane-return .34s ease-out }
+  .transfer-save .lucide-check { stroke-dasharray:24; animation:draw-check .31s ease-out }
+  @keyframes takeoff {
+    0% { transform:none }
+    23% { transform:translate(-5px,4px) rotate(-12deg) }
+    100% { transform:translate(38px,-34px) rotate(9deg) }
+  }
+  @keyframes contrail { 50% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+  @keyframes send-wave { 0%,100% { opacity:.25 } 50% { translate:0 -3px; opacity:1 } }
+  @keyframes draw-check { from { stroke-dashoffset:24 } to { stroke-dashoffset:0 } }
+  @keyframes plane-return { from { transform:translate(-28px,26px); opacity:0 } }
+}
 .receipt-rain:is([data-flow="later"],[data-flow="transfer"]) { --flow:#457dde }
 [data-theme="dark"] .receipt-rain[data-flow="in"] { --flow:#49dbb4 }
 .receipt-shower span {
@@ -38,6 +79,6 @@
   .receipt-flash { font-size:13px }
 }
 @media (prefers-reduced-motion:reduce) {
-  .receipt-shower { display:none }
+  .receipt-shower,.transfer-confetti,.transfer-save[data-flight=saving] svg { display:none }
   .receipt-flash { animation:none; transform:translateX(-50%) }
 }

@@ -13,6 +13,20 @@ const transfer: Transfer = {
 };
 
 describe("personal finances", () => {
+  it("resets only the chosen currency and rolls December activity into January",()=>{
+    const ledger:Ledger = {visible:true, entries:[bill, {...transfer,date:"2026-11-28"}],
+      funds:[{kind:"opening",currency:"SAR",id:"opening:SAR",amount:40000,revision:1},
+        {kind:"salary",currency:"SAR",amount:500000,workMonth:"2026-11",date:"2026-12-25",
+          id:"salary:2026-11",revision:1,base:500000,overtime:0,night:0}],
+      carry:[{kind:"carry",currency:"SAR",id:"carry:SAR:2026-12",includePrevious:false,month:"2026-12",revision:1}]};
+    const dec = statements(ledger,"2026-12","2026-12-24");
+    expect(dec[0]).toMatchObject({previousBalance:40000-11*45250-100500,opening:0,balance:0,projected:454750});
+    expect(dec[1].balance).toBe(112121);
+    const jan = statements(ledger,"2027-01","2027-01-02");
+    expect(jan[0]).toMatchObject({opening:454750,balance:454750,projected:409500});
+    expect(jan[1].balance).toBe(112121);
+  });
+
   it("posts money in only when due, keeps it out of spending, and recalculates after removing salary",()=>{
     const credit = {kind:"credit",date:"2026-12-15",currency:"SAR",id:"credit",revision:1,title:"Friend",
       amount:45075,method:"Cash",source:"Debt repaid to me",notes:"",reference:""} as const;

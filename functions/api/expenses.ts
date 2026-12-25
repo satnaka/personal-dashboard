@@ -2,7 +2,7 @@ import { getAuthenticatedUser, jsonResponse, type DashboardDatabase, type Functi
 import { syncPayroll } from "../_payroll";
 import { validSettings, type InvestmentSettings } from "../../src/lib/investment";
 import {
-  lastMonth, offsetMonth, validEntry, validFunding, validIdentity, validMonth, validView, type AccountView,
+  carryStart, validCarry, type CarryRule, lastMonth, offsetMonth, validEntry, validFunding, validIdentity, validMonth, validView, type AccountView,
   validSkip, type SkippedSalary, type Balances, type Change, type Funding, type Trade, type Transaction
 } from "../../src/lib/expenses";
 
@@ -29,23 +29,28 @@ async function tradeGuard(db:DashboardDatabase, userId:number, id:string, next?:
 // Compress closed periods into three carry amounts. No notes or merchant data
 // from old transactions need to cross the network to show a current balance.
 const archiveSQL = `
-  WITH closed AS (
-    SELECT json_extract(payload, '$.currency') AS currency,
+  WITH history AS (
+    SELECT first_month, last_month, json_extract(payload, '$.currency') AS currency,
            CASE WHEN json_extract(payload, '$.kind') IN ('credit','sale')
                 THEN json_extract(payload, '$.amount') ELSE -json_extract(payload, '$.amount') END AS signed_amount,
            CASE WHEN json_extract(payload, '$.kind') = 'transfer'
                 THEN json_extract(payload, '$.fee') ELSE 0 END AS fee,
            CASE WHEN json_extract(payload, '$.kind') = 'transfer'
                 THEN json_extract(payload, '$.destination') END AS destination,
-           json_extract(payload, '$.received') AS received,
-           1 + 12 * (substr(last_month,1,4) - substr(first_month,1,4))
-             + substr(last_month,6,2) - substr(first_month,6,2) AS months
+           json_extract(payload, '$.received') AS received
     FROM expense_entries WHERE user_id = ?1 AND last_month < ?2
+  ), clipped AS (
+    SELECT *, max(first_month, CASE currency WHEN 'SAR' THEN ?3 WHEN 'MYR' THEN ?4 ELSE ?5 END) AS start_month
+    FROM history
+  ), closed AS (
+    SELECT *, max(0, 1 + 12 * (substr(last_month,1,4) - substr(start_month,1,4))
+              + substr(last_month,6,2) - substr(start_month,6,2)) AS months
+    FROM clipped
   )
   SELECT
-    SUM(CASE WHEN currency = 'SAR' THEN signed_amount * months - fee ELSE 0 END) AS SAR,
-    SUM(CASE WHEN currency = 'MYR' THEN signed_amount * months WHEN destination = 'MYR' THEN received ELSE 0 END) AS MYR,
-    SUM(CASE WHEN currency = 'PHP' THEN signed_amount * months WHEN destination = 'PHP' THEN received ELSE 0 END) AS PHP
+    SUM(CASE WHEN currency = 'SAR' THEN (signed_amount - fee) * months ELSE 0 END) AS SAR,
+    SUM(CASE WHEN currency = 'MYR' THEN signed_amount * months WHEN destination = 'MYR' AND last_month >= ?4 THEN received ELSE 0 END) AS MYR,
+    SUM(CASE WHEN currency = 'PHP' THEN signed_amount * months WHEN destination = 'PHP' AND last_month >= ?5 THEN received ELSE 0 END) AS PHP
   FROM closed HAVING COUNT(*) > 0`;
 
 const invalid = () => jsonResponse({ error: "Check your transaction details." }, 400);
@@ -69,16 +74,16 @@ export async function onRequest({ request, env }: FunctionContext) {
     const payrollStart = monthlySync === undefined ? undefined : await syncPayroll(db,user.id,
       new Date(Date.now() - monthlySync * 60_000).toISOString().slice(0,10));
     // Include adjacent months for outside dates in month and week views.
-    const [rows, preference, archived] = await Promise.all([
+    const [rows, preference] = await Promise.all([
       db.prepare(
         "SELECT payload FROM expense_entries WHERE user_id = ?1 AND last_month >= ?2 AND first_month <= ?3 ORDER BY rowid DESC"
       ).bind(user.id, offsetMonth(month, -1), offsetMonth(month, 1)).all<{ payload: string }>(),
       db.prepare("SELECT show_calendar FROM expense_preferences WHERE user_id = ?1")
-        .bind(user.id).first<{ show_calendar: number }>(),
-      db.prepare(archiveSQL).bind(user.id, offsetMonth(month, -1)).first<Balances>()
+        .bind(user.id).first<{ show_calendar: number }>()
     ]);
     const entries: Transaction[] = [];
     const funds: Funding[] = [];
+    const carry: CarryRule[] = [];
     const skipped: SkippedSalary[] = [];
     let settings: InvestmentSettings | undefined;
     let view: AccountView | undefined;
@@ -86,6 +91,7 @@ export async function onRequest({ request, env }: FunctionContext) {
     for (const row of rows.results) {
       const value: unknown = JSON.parse(row.payload);
       if (validView(value)) view = value;
+      else if (validCarry(value)) carry.push(value);
       else if (validSkip(value)) skipped.push(value);
       else if (validSettings(value)) {
         if (investor) settings = value;
@@ -102,7 +108,10 @@ export async function onRequest({ request, env }: FunctionContext) {
       }
       else return jsonResponse({ error: "Unable to read stored transactions." }, 500);
     }
-    return jsonResponse({ entries, visible: preference?.show_calendar !== 0,
+    const start = carryStart(carry, month);
+    const archived = await db.prepare(archiveSQL)
+      .bind(user.id, offsetMonth(month, -1), start.SAR, start.MYR, start.PHP).first<Balances>();
+    return jsonResponse({ entries, visible: preference?.show_calendar !== 0, ...(carry.length && {carry}),
       payrollStart, ...(skipped.length && {skipped}),
       ...(investor && {investmentsEnabled:true, settings}),
       view, ...(funds.some(f => f.kind === "adjustment") && {order}),
@@ -144,6 +153,29 @@ export async function onRequest({ request, env }: FunctionContext) {
     (change.entry.kind === "investment-settings" || change.entry.kind === "sale" || "investment" in change.entry ||
       (change.entry.kind === "currency-settings" && change.entry.includeInvestments) ||
       ("category" in change.entry && change.entry.category === "Investment"))) return locked();
+  if (validCarry(change.entry)) {
+    const rule = change.entry;
+    const extra = change.adjustment;
+    if (rule.month !== new URL(request.url).searchParams.get("month") ||
+        (extra !== undefined && (!validFunding(extra) || extra.kind !== "adjustment" || extra.revision !== 0 ||
+          extra.currency !== rule.currency || extra.date.slice(0,7) !== rule.month))) return invalid();
+    const {id, currency, month, includePrevious, revision} = rule;
+    const next: CarryRule = {kind:"carry", id, currency, month, includePrevious, revision:revision+1};
+    const adjustment = extra && {kind:"adjustment", id:extra.id, date:extra.date, amount:extra.amount, currency, revision:1};
+    // Store the boundary and optional difference atomically. A stale tab or
+    // retried adjustment must not change just one half of the balance.
+    const saved = await db.prepare(`
+      INSERT INTO expense_entries(user_id, id, first_month, last_month, payload, revision)
+      SELECT ?1, json_extract(value,'$.id'), '0000-01', '9999-12', value, json_extract(value,'$.revision')
+      FROM json_each(?2)
+      WHERE coalesce((SELECT revision FROM expense_entries WHERE user_id=?1 AND id=?3),0)=?4
+        AND NOT EXISTS(SELECT 1 FROM expense_entries WHERE user_id=?1 AND id=?5)
+      ON CONFLICT(user_id,id) DO UPDATE SET payload=excluded.payload, revision=excluded.revision
+      RETURNING id`).bind(user.id, JSON.stringify(adjustment ? [next,adjustment] : [next]),
+        id, revision, adjustment?.id ?? null).first();
+    return saved ? jsonResponse({entry:next, adjustment}) : conflict();
+  }
+  if (change.adjustment !== undefined) return invalid();
   // Index funding, portfolio settings and individual trades across all windows.
   // The transaction date drives the only posting; archiveSQL never counts it too.
   let first = "0000-01", last = "9999-12";

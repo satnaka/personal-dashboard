@@ -1,0 +1,31 @@
+.currency-mark {
+  position:relative; display:inline-block; text-decoration:none; line-height:1; vertical-align:baseline;
+}
+.currency-mark .currency-code {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+.currency-mark > svg { display:inline-block; height:1.06em; width:.95em; vertical-align:-.15em; color:inherit }
+.currency-mark .peso::before { content:"₱" }
+.rail-unit .currency-mark { font-size:20px; line-height:1 }
+.ticker { font-variant-numeric:tabular-nums }
+.ticker .reels { display:none }
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  .ticker {
+    display:inline-block; position:relative; line-height:1.18; white-space:pre;
+    -webkit-text-fill-color:transparent;
+  }
+  .ticker .reels {
+    position:absolute; inset:0; display:flex; gap:0; align-items:start;
+    pointer-events:none; color:inherit; font:inherit; letter-spacing:inherit; white-space:pre;
+    -webkit-text-fill-color:currentColor; overflow:hidden;
+  }
+  .ticker .reels i { display:block; flex:none; font:inherit; height:1.18em; width:auto; margin:0; background:none }
+  .reels i[data-mark]::before { content:attr(data-mark) }
+  .reels i:not([data-mark])::before {
+    display:block; content:"0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+    transform:translateY(calc(var(--step) * 10%));
+    transition:transform .9s cubic-bezier(.18,.84,.24,1);
+    animation:digit-in .9s cubic-bezier(.18,.84,.24,1) var(--delay) backwards;
+  }
+  @keyframes digit-in { from { transform:translateY(0) } }
+}

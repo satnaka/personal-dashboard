@@ -1,3 +1,4 @@
+import { roll } from "./NumberTicker";
 import { useState } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, Banknote, Bus, ChevronRight, GraduationCap,
@@ -91,8 +92,8 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add, 
           <button key={type} aria-pressed={filter === type} onClick={() => setFilter(type)}>{type}</button>)}
       </div>
       <div className="flow-total">
-        <span><ArrowDownLeft size={14} /> In {hidden ? masked : amountText(incoming)}</span>
-        <span>Out {hidden ? masked : amountText(outgoing)} <ArrowUpRight size={14} /></span>
+        <span><ArrowDownLeft size={14} /> In {hidden ? masked : roll(amountText(incoming))}</span>
+        <span>Out {hidden ? masked : roll(amountText(outgoing))} <ArrowUpRight size={14} /></span>
         <div>{!hidden && !!total && <>
           <i style={{width: inPercent + "%"}} /><i style={{width: 100 - inPercent + "%"}} />
         </>}</div>
@@ -109,7 +110,7 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add, 
           <div key={date} className="transaction-group">
             <header>
               <time>{dateLabel(parseDateKey(date), { weekday:"short", day:"numeric", month:"short" })}</time>
-              <span>{hidden ? masked : (net > 0 ? "+" : "") + money(net, account.currency)}</span>
+              <span>{hidden ? masked : roll((net > 0 ? "+" : "") + money(net, account.currency))}</span>
             </header>
             {rows.map(row => {
               const {entry, value} = row;
@@ -121,10 +122,10 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add, 
                   <i><Icon size={18} /></i>
                   <span><b>{(entry.kind === "salary" || entry.kind === "credit" || entry.kind === "sale") && date <= book.today && <span className="entry-in">IN </span>}
                     {entry.kind === "adjustment" ? "Balance adjustment" : entry.kind === "salary" ? "Salary" : entry.title}</b>
-                    <small>{category(row)}{"method" in entry && " · " + entry.method}</small></span>
+                    <small>{entry.kind==="transfer" ? roll(category(row)) : category(row)}{"method" in entry && " · " + entry.method}</small></span>
                   <span className="statement-amount">
-                    <strong>{hidden ? masked : (value > 0 ? "+" : "") + amountText(value)}</strong>
-                    <small>{date > book.today ? "Scheduled" : "Bal. " + (hidden ? masked : amountText(row.balance))}</small>
+                    <strong>{hidden ? masked : roll((value > 0 ? "+" : "") + amountText(value))}</strong>
+                    <small>{date > book.today ? "Scheduled" : hidden ? "Bal. "+masked : roll("Bal. "+amountText(row.balance))}</small>
                   </span>
                   <ChevronRight size={15} />
                 </button>
@@ -140,10 +141,10 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add, 
       })}
       {deleting && <Dialog title="Delete salary?" onClose={() => { if (!book.busy) setDeleting(null); }}>
         <div className="pay-history">
-          <p>{hidden ? masked : money(deleting.amount)} · {periodName(deleting.workMonth)} salary
+          <p>{hidden ? masked : roll(money(deleting.amount))} · {periodName(deleting.workMonth)} salary
             <br/>Payment date: {dateLabel(parseDateKey(deleting.date), {dateStyle:"medium"})}</p>
-          <strong>Cash balance after deletion: {hidden ? masked : money(account.balance -
-            (account.items.find(r => r.entry.id === deleting.id)?.scheduled ? 0 : deleting.amount))}</strong>
+          <strong>Cash balance after deletion: {hidden ? masked : roll(money(account.balance -
+            (account.items.find(r => r.entry.id === deleting.id)?.scheduled ? 0 : deleting.amount)))}</strong>
           <small>This removes the payment and recalculates later balances. Automatic pay will skip this month. Your shifts and salary settings stay unchanged.</small>
           {error && <p role="alert" className="ledger-error">{error}</p>}
           <div className="duty-modal-actions">

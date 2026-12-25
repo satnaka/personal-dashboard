@@ -90,6 +90,20 @@ export interface Adjustment extends Fund {
   kind: "adjustment";
   date: string;
 }
+export interface CarryRule {
+  kind: "carry";
+  id: string;
+  currency: Currency;
+  month: string;
+  includePrevious: boolean;
+  revision: number;
+}
+export function validCarry(value: unknown): value is CarryRule {
+  const rule = value as CarryRule;
+  return !!rule && rule.kind === "carry" && CURRENCIES.includes(rule.currency) && validMonth(rule.month)
+    && rule.id === "carry:"+rule.currency+":"+rule.month && typeof rule.includePrevious === "boolean"
+    && Number.isSafeInteger(rule.revision) && rule.revision >= 0;
+}
 export interface AccountView {
   id: "view:currencies";
   kind: "currency-settings";
@@ -106,13 +120,14 @@ export function validView(value: unknown): value is AccountView {
     && v.currencies.every(c => CURRENCIES.includes(c));
 }
 export type Funding = SalaryPayment | OpeningBalance | Adjustment;
-export type LedgerEntry = Transaction | Funding | InvestmentSettings | AccountView | SkippedSalary;
+export type LedgerEntry = Transaction | Funding | InvestmentSettings | AccountView | SkippedSalary | CarryRule;
 export interface Ledger {
   entries: Transaction[];
   payrollStart?: string;
   skipped?: SkippedSalary[];
   visible: boolean;
   funds?: Funding[];
+  carry?: CarryRule[];
   archived?: Balances;
   investmentsEnabled?: boolean;
   settings?: InvestmentSettings;
@@ -121,7 +136,7 @@ export interface Ledger {
 }
 
 export type Change =
-  | { action: "save"; entry: LedgerEntry }
+  | { action: "save"; entry: LedgerEntry; adjustment?: Adjustment }
   | { action: "remove"; id: string; revision: number }
   | { action: "visibility"; visible: boolean };
 
@@ -258,7 +273,9 @@ export interface StatementRow extends Posting {
   scheduled: boolean;
 }
 
-export function account(rows: Posting[], currency: Currency, opening = 0, cutoff = "9999-12-31") {
+export function account(rows: Posting[], currency: Currency, previousBalance = 0, cutoff = "9999-12-31", rule?: CarryRule) {
+  const includePrevious = rule?.includePrevious ?? true;
+  const opening = includePrevious ? previousBalance : 0;
   // D1 returns newest first. Walk forward before the UI sorts or filters,
   // so a search never changes the balance that followed a transaction.
   const items: StatementRow[] = [];
@@ -288,30 +305,51 @@ export function account(rows: Posting[], currency: Currency, opening = 0, cutoff
   }
   const net = adjustment + paid + moneyIn + saleIncome + received - spent - sent - fees;
   return { items: items.reverse(), currency, spent, invested, adjustment, moneyIn, saleIncome, received, sent, fees, paid, net,
-    opening, balance: opening + net, projected };
+    opening, previousBalance, includePrevious, rule, balance: opening + net, projected };
 }
 
 function monthNumber(key: string) {
   return Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7));
 }
 
+// Only older boundaries affect last month's closing cash. Keep the current
+// month's choice reversible, even when prior transactions are later edited.
+export function carryStart(rules: CarryRule[] = [], month: string) {
+  const start = { SAR:"0000-01", MYR:"0000-01", PHP:"0000-01" };
+  for (const rule of rules) {
+    if (!rule.includePrevious && rule.month < month && rule.month > start[rule.currency]) {
+      start[rule.currency] = rule.month;
+    }
+  }
+  return start;
+}
+
 // Archived rows end before the calendar window. Rows that overlap it
 // (including long-running bill series) are counted here, never in both.
 export function statements(ledger: Ledger, month: string, today: string) {
   const opening: Balances = { SAR: 0, MYR: 0, PHP: 0, ...ledger.archived };
+  const start = carryStart(ledger.carry, month);
   const rows = postings(ledger.entries, month);
   for (const entry of ledger.entries) {
-    const count = Math.min(monthNumber(month), monthNumber(lastMonth(entry)) + 1) - monthNumber(entry.date);
+    const first = entry.date.slice(0,7);
+    if (first >= month) continue;
+    if (entry.kind === "transfer") {
+      // A transfer crosses two independent account boundaries.
+      if (first >= start.SAR) opening.SAR -= entry.amount + entry.fee;
+      if (first >= start[entry.destination]) opening[entry.destination] += entry.received;
+      continue;
+    }
+    const count = Math.min(monthNumber(month), monthNumber(lastMonth(entry)) + 1)
+      - Math.max(monthNumber(first), monthNumber(start[entry.currency]));
     if (count <= 0) continue;
     if (entry.kind === "expense") opening[entry.currency] -= entry.amount * count;
-    else if (entry.kind === "credit" || entry.kind === "sale") opening[entry.currency] += entry.amount;
-    else {
-      opening.SAR -= entry.amount + entry.fee;
-      opening[entry.destination] += entry.received;
-    }
+    else opening[entry.currency] += entry.amount;
   }
   for (const entry of ledger.funds ?? []) {
-    if (entry.kind === "opening") opening[entry.currency] += entry.amount;
+    if (entry.kind === "opening") {
+      if (start[entry.currency] === "0000-01") opening[entry.currency] += entry.amount;
+    }
+    else if (entry.date.slice(0,7) < start[entry.currency]) continue;
     else if (entry.date.slice(0,7) < month) opening[entry.currency] += entry.amount;
     else if (entry.date.slice(0,7) === month) {
       rows.push({entry, currency: entry.currency, value: entry.amount, date: entry.date});
@@ -322,7 +360,8 @@ export function statements(ledger: Ledger, month: string, today: string) {
   const rank = (row: Posting) => row.entry.kind === "salary" ? Infinity : order.get(row.entry.id) ?? 0;
   rows.sort((a,b) => b.date.localeCompare(a.date) || rank(a) - rank(b));
   const cutoff = month === today.slice(0,7) ? today : month + "-31";
-  return CURRENCIES.map(unit => account(rows, unit, opening[unit], cutoff));
+  return CURRENCIES.map(unit => account(rows, unit, opening[unit], cutoff,
+    ledger.carry?.find(rule=>rule.month===month && rule.currency===unit)));
 }
 
 export type Account = ReturnType<typeof account>;

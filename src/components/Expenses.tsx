@@ -1,5 +1,6 @@
+import { roll } from "./NumberTicker";
 import { useLayoutEffect, useState } from "react";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Eye, EyeOff, Plus, RotateCw, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, Send, ChevronLeft, ChevronRight, Eye, EyeOff, Plus, RotateCw, Wallet } from "lucide-react";
 import { dateLabel, monthLabel, moveDate } from "../lib/calendar";
 import { parseDateKey, toDateKey } from "../lib/duty";
 import { money, offsetMonth, type Adjustment, type Currency, type Transaction } from "../lib/expenses";
@@ -50,7 +51,7 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
     for (const unit of book.currencies) values.set(unit, accountInvestment(book.investments, unit, book.today, market));
   }
   const investment = values.get(currency);
-  const show = (amount: number) => hidden ? masked : money(amount, currency);
+  const show = (amount: number) => hidden ? masked : roll(money(amount, currency));
   const maskLabel = hidden ? "Reveal amounts" : "Mask amounts";
   const add = () => setEditor({kind: "expense"});
   function changeMonth(date: Date, unit = currency) {
@@ -99,7 +100,7 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
             <button className="secondary-button add-credit" onClick={() => setEditor({kind:"credit"})}
               aria-label="Add money in" disabled={!book.ready}><ArrowDownLeft size={17}/>Money in</button>
             <button className="secondary-button" onClick={() => setEditor({kind: "transfer"})}
-              aria-label="Record transfer" disabled={!book.ready}><ArrowUpRight size={17} />Transfer</button>
+              aria-label="Record transfer" disabled={!book.ready}><Send size={16} />Transfer</button>
             <button className="primary-button" disabled={!book.ready} onClick={add}><Plus size={17} />Add expense</button>
           </div>
         </div>
@@ -121,10 +122,10 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
             <div>
               <section className="balance-sheet" aria-label={currency + " account summary"}>
                 <header>
-                  <h2>{currency} statement</h2>
+                  <h2>{roll(currency)} statement</h2>
                   <button onClick={() => setOpening(true)}>Starting balance</button>
                 </header>
-                <div><span>Opening balance</span><b>{show(active.opening)}</b></div>
+                <div><span>Opening balance{!active.includePrevious && " · Carry off"}</span><b>{show(active.opening)}</b></div>
                 {active.adjustment !== 0 && <div><span>Balance adjustments</span><b>{show(active.adjustment)}</b></div>}
                 {currency === "SAR" ? <>
                   <div><span>Salary · {periodName(workMonth)}</span>
@@ -151,10 +152,9 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
                 {!!investment?.excluded && <small>{investment.excluded} excluded · Live values require BTC, ETH or XRP units.</small>}
                 {period === 0 && active.balance !== active.projected &&
                   <div><small>Projected month-end cash</small><small>{show(active.projected)}</small></div>}
-                <button className="balance-action" onClick={()=>{
-                  if (period !== 0) changeMonth(new Date());
-                  setAccountMode("balance");
-                }}>Set available balance{period !== 0 && " today"}</button>
+                <button className="balance-action" onClick={()=>setAccountMode("balance")}>
+                  Set {period === 0 ? "available" : period < 0 ? "closing" : "projected"} balance
+                </button>
                 {currency === "SAR" && <button className="secondary-button" onClick={() => onSalary()}>
                   <Wallet size={15} />{payment ? "Salary history" : "Record salary"}
                 </button>}

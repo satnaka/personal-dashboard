@@ -47,6 +47,33 @@ function request(id: number, change?: object, month = "2026-03", owner = id === 
 }
 
 describe("authenticated expense records", () => {
+  it("clips archived recurring bills and the two sides of transfers independently",async()=>{
+    const save = (e:object,adjustment?:object)=>request(1,{action:"save",entry:e,adjustment});
+    const ledger = async (month:string,id=1):Promise<Ledger> => (await request(id,undefined,month)).json();
+    const rule = {kind:"carry",currency:"MYR",month:"2026-03",id:"carry:MYR:2026-03",revision:0,includePrevious:false};
+    const difference = {kind:"adjustment",id:"adjustment:one",currency:"MYR",date:"2026-03-23",amount:800,revision:0};
+    const old = {kind:"transfer",id:"transfer",date:"2026-01-04",title:"Home",revision:0,
+      currency:"SAR",amount:10000,fee:500,received:12000,destination:"MYR",method:"Bank",notes:"",reference:""};
+    expect((await save(old)).status).toBe(200);
+    expect((await save({...entry,amount:100,date:"2026-01-31",until:"2026-04"})).status).toBe(200);
+    expect((await save(rule,{...difference,currency:"SAR"})).status).toBe(400);
+    expect((await save(rule,{...difference,date:"2026-04-01"})).status).toBe(400);
+    expect((await save({...rule,id:"carry:PHP:2026-03"})).status).toBe(400);
+    expect((await save(rule,difference)).status).toBe(200);
+    expect((await save({...rule,includePrevious:true},{...difference,id:"adjustment:two"})).status).toBe(409);
+    const restore = {...rule,includePrevious:true,revision:1};
+    expect((await save(restore,difference)).status).toBe(409);
+    const march = await ledger("2026-03");
+    expect(march.funds).toHaveLength(1);
+    expect(statements(march,"2026-03","2026-08-01")[1]).toMatchObject({previousBalance:11800,opening:0,balance:700});
+    const august = async()=>statements(await ledger("2026-08"),"2026-08","2026-08-01").map(a=>a.balance);
+    expect(await august()).toEqual([-10500,600,0]);
+    expect((await ledger("2026-08",2)).carry).toBeUndefined();
+    expect((await save(restore)).status).toBe(200);
+    expect(await august()).toEqual([-10500,12400,0]);
+    expect((await save({...rule,id:"carry:SAR:2026-03",currency:"SAR"})).status).toBe(200);
+    expect(await august()).toEqual([0,12400,0]);
+  });
   it("posts previous-month pay once on the 25th, catches up, and respects edits and skips",async()=>{
     const stamp = vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-24T20:59:00Z"));
     db.exec("UPDATE otp_sessions SET expires_at=4102444800000");
