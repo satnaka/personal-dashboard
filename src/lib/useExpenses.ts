@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DutyShift, SalarySettings } from "./duty";
 import { automaticPay, pendingMonths } from "./payroll";
-import { CURRENCIES, calendarTotals, statements, type Adjustment, type Change, type Trade, type Ledger, type LedgerEntry, type SalaryPayment, type OpeningBalance } from "./expenses";
+import { CURRENCIES, calendarTotals, statements, type Account, type Adjustment, type Change, type Trade, type Ledger, type LedgerEntry, type SalaryPayment, type OpeningBalance } from "./expenses";
 
 async function request<T>(username: string, month: string, change: Change | {action:"sync-payroll";offset:number}): Promise<T> {
   const res = await fetch("/api/expenses?month=" + month, {
@@ -88,6 +88,14 @@ export function useExpenses(username: string, month: string, today: string, shif
     }
   }
 
+  function saveOpening(account: Account, opening: number | "previous" | "off", adjustment?: Adjustment) {
+    const {currency,rule} = account;
+    return commit({action:"save", entry:{
+      kind:"carry", id:"carry:"+currency+":"+month, month, currency, revision:rule?.revision ?? 0,
+      includePrevious:opening === "previous", manualOpening:typeof opening === "number" ? opening : undefined
+    }, adjustment});
+  }
+
   function toggle() {
     if (!data) return;
     commit({ action: "visibility", visible: !data.visible })
@@ -130,7 +138,7 @@ export function useExpenses(username: string, month: string, today: string, shif
   const investments = useMemo(() => (data?.entries ?? []).filter((e): e is Trade => e.kind === "sale" || e.kind === "expense" && !!e.investment)
     .sort((a,b) => b.date.localeCompare(a.date)), [data]);
   return { accounts, days, sar: accounts[0], payments, openings, today, month, ready: !!data, visible: !!data?.visible,
-    removePayment, skipped:data?.skipped, payrollStart:data?.payrollStart,
+    removePayment, saveOpening, skipped:data?.skipped, payrollStart:data?.payrollStart,
     error, busy, toggle, reload, commit, investments, settings:data?.settings, investmentsEnabled:data?.investmentsEnabled === true,
     currencies, view:data?.view, saveView, includeInvestments, toggleInvestments, hidden, setHidden, receipt };
 }

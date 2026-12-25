@@ -8,6 +8,7 @@ import {
 } from "../lib/duty";
 import { Dialog } from "./CalendarParts";
 import { periodName } from "./SalaryHistory";
+import { OpeningBalanceRow } from "./OpeningBalanceRow";
 import { offsetMonth, money } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
 
@@ -39,7 +40,7 @@ export function PaySummary({ selected, salary, shifts, setSalary, onClose, book,
           <strong>{book.ready ? roll(money(sar.balance)) : "—"}</strong>
           {book.ready ? <>
             <dl>
-              <div><dt>Opening balance{!sar.includePrevious && " · Carry off"}</dt><dd>{roll(money(sar.opening))}</dd></div>
+              <OpeningBalanceRow book={book} account={sar} summary/>
               {sar.adjustment !== 0 && <div><dt>Balance adjustments</dt><dd>{roll(money(sar.adjustment))}</dd></div>}
               <div><dt>{periodName(workMonth)} pay<small>{payment ?
                 (payment.automatic ? "Auto · " : "") + (payment.date > book.today ? "Scheduled " : "Received ") + payment.date :

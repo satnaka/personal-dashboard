@@ -15,6 +15,7 @@ import { OpeningEditor, periodName } from "./SalaryHistory";
 import { InvestmentDashboard } from "./InvestmentDashboard";
 import { LockKeyhole, TrendingUp, SlidersHorizontal } from "lucide-react";
 import { AccountEditor } from "./AccountEditor";
+import { OpeningBalanceRow } from "./OpeningBalanceRow";
 
 export interface ExpenseSelection { currency: Currency; day?: string }
 
@@ -125,7 +126,7 @@ export function Expenses({ selection, select, selected, setSelected, book, onSal
                   <h2>{roll(currency)} statement</h2>
                   <button onClick={() => setOpening(true)}>Starting balance</button>
                 </header>
-                <div><span>Opening balance{!active.includePrevious && " · Carry off"}</span><b>{show(active.opening)}</b></div>
+                <OpeningBalanceRow book={book} account={active}/>
                 {active.adjustment !== 0 && <div><span>Balance adjustments</span><b>{show(active.adjustment)}</b></div>}
                 {currency === "SAR" ? <>
                   <div><span>Salary · {periodName(workMonth)}</span>

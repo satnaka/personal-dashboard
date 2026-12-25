@@ -96,12 +96,15 @@ export interface CarryRule {
   currency: Currency;
   month: string;
   includePrevious: boolean;
+  manualOpening?: number;
   revision: number;
 }
 export function validCarry(value: unknown): value is CarryRule {
   const rule = value as CarryRule;
   return !!rule && rule.kind === "carry" && CURRENCIES.includes(rule.currency) && validMonth(rule.month)
     && rule.id === "carry:"+rule.currency+":"+rule.month && typeof rule.includePrevious === "boolean"
+    && (rule.manualOpening === undefined || (!rule.includePrevious &&
+      Number.isSafeInteger(rule.manualOpening) && Math.abs(rule.manualOpening) < 10_000_000_000))
     && Number.isSafeInteger(rule.revision) && rule.revision >= 0;
 }
 export interface AccountView {
@@ -144,6 +147,12 @@ export function parseAmount(input: string): number | null {
   const match = /^(\d{1,8})(?:[.,](\d{1,2}))?$/.exec(input.trim());
   if (!match) return null;
   return Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0"));
+}
+
+export function parseBalance(input: string) {
+  const text = input.trim();
+  const amount = parseAmount(text.replace(/^-/,""));
+  return amount === null ? null : text.startsWith("-") ? -amount : amount;
 }
 
 // Both currencies have 100 minor units per unit. Multiply the sent amount
@@ -275,7 +284,7 @@ export interface StatementRow extends Posting {
 
 export function account(rows: Posting[], currency: Currency, previousBalance = 0, cutoff = "9999-12-31", rule?: CarryRule) {
   const includePrevious = rule?.includePrevious ?? true;
-  const opening = includePrevious ? previousBalance : 0;
+  const opening = includePrevious ? previousBalance : rule?.manualOpening ?? 0;
   // D1 returns newest first. Walk forward before the UI sorts or filters,
   // so a search never changes the balance that followed a transaction.
   const items: StatementRow[] = [];
@@ -329,6 +338,11 @@ export function carryStart(rules: CarryRule[] = [], month: string) {
 export function statements(ledger: Ledger, month: string, today: string) {
   const opening: Balances = { SAR: 0, MYR: 0, PHP: 0, ...ledger.archived };
   const start = carryStart(ledger.carry, month);
+  // Closed transactions are already clipped to the last reset per currency.
+  // Seed that window once, even when the opening month is now archived.
+  for (const rule of ledger.carry ?? []) {
+    if (rule.month === start[rule.currency]) opening[rule.currency] += rule.manualOpening ?? 0;
+  }
   const rows = postings(ledger.entries, month);
   for (const entry of ledger.entries) {
     const first = entry.date.slice(0,7);

@@ -159,8 +159,8 @@ export async function onRequest({ request, env }: FunctionContext) {
     if (rule.month !== new URL(request.url).searchParams.get("month") ||
         (extra !== undefined && (!validFunding(extra) || extra.kind !== "adjustment" || extra.revision !== 0 ||
           extra.currency !== rule.currency || extra.date.slice(0,7) !== rule.month))) return invalid();
-    const {id, currency, month, includePrevious, revision} = rule;
-    const next: CarryRule = {kind:"carry", id, currency, month, includePrevious, revision:revision+1};
+    const {id, currency, month, includePrevious, manualOpening, revision} = rule;
+    const next: CarryRule = {kind:"carry", id, currency, month, includePrevious, manualOpening, revision:revision+1};
     const adjustment = extra && {kind:"adjustment", id:extra.id, date:extra.date, amount:extra.amount, currency, revision:1};
     // Store the boundary and optional difference atomically. A stale tab or
     // retried adjustment must not change just one half of the balance.

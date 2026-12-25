@@ -290,6 +290,22 @@
 .balance-sheet header button { color:var(--unit); font-size:12px; font-weight:500; padding-block:6px }
 .balance-sheet > div,.pay-slip > div { color:var(--muted); font-size:13px }
 .balance-sheet b,.pay-slip b { color:var(--text); font-weight:500 }
+.pay dl > .opening-row { align-items:baseline; flex-wrap:wrap; gap:5px 10px }
+.opening-row > :last-child { margin-left:auto; max-width:100%; color:var(--text); font-weight:500 }
+.opening-amount {
+  display:inline-flex; align-items:center; gap:6px; min-height:34px; margin:-8px 0;
+  border-radius:5px; font-variant-numeric:tabular-nums;
+}
+.opening-amount > svg { color:var(--muted) }
+.opening-amount:is(:hover,:focus-visible) { color:var(--unit,var(--text)); text-decoration:underline; text-underline-offset:4px }
+.opening-edit { display:grid; gap:5px; text-align:right; font-weight:400; max-width:245px }
+.opening-edit > div { display:flex; justify-content:flex-end; align-items:center; gap:4px }
+.opening-edit input {
+  width:9em; height:36px; padding:0 8px; font-size:16px; text-align:right; font-variant-numeric:tabular-nums;
+  border:1px solid var(--stroke); border-radius:8px; background:var(--bg);
+}
+.opening-edit button[aria-label="Save opening balance"] { background:var(--accent); color:var(--on-accent) }
+.opening-edit > button { padding:6px 0; text-align:right; font-size:12px; color:var(--unit,var(--text)) }
 .balance-sheet .balance-total,.pay-slip > :last-child {
   color:var(--text); font-weight:500; padding-top:12px; border-top:1px solid var(--line);
 }

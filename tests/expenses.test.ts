@@ -47,6 +47,30 @@ function request(id: number, change?: object, month = "2026-03", owner = id === 
 }
 
 describe("authenticated expense records", () => {
+  it("replaces a month's opening once, including across archived years, and can resume carry",async()=>{
+    const rule = {id:"carry:MYR:2026-03",kind:"carry",currency:"MYR",month:"2026-03",revision:0,includePrevious:false};
+    const save = (record:object)=>request(1,{action:"save",entry:record});
+    const load = async(month:string,id=1):Promise<Ledger>=>(await request(id,undefined,month)).json();
+    const at = async(month:string)=>statements(await load(month),month,month+"-31")[1];
+    for (const manualOpening of [null,"50",0.1,1e10,-1e10]) {
+      expect((await save({...rule,manualOpening})).status).toBe(400);
+    }
+    expect((await save({...rule,includePrevious:true,manualOpening:200})).status).toBe(400);
+    expect((await save({kind:"opening",id:"opening:MYR",currency:"MYR",amount:20000,revision:0})).status).toBe(200);
+    expect((await save({...entry,amount:1000,date:"2026-02-10",until:"2026-04"})).status).toBe(200);
+    expect((await save({...rule,manualOpening:15000})).status).toBe(200);
+    expect((await save({...rule,manualOpening:35000})).status).toBe(409);
+    expect(await at("2026-02")).toMatchObject({opening:20000,balance:19000});
+    const march = await at("2026-03");
+    expect(march).toMatchObject({previousBalance:19000,opening:15000,spent:1000,balance:14000,adjustment:0});
+    expect(march.items.map(row=>row.balance)).toEqual([14000]);
+    expect(await at("2027-01")).toMatchObject({opening:13000});
+    expect((await save({...rule,revision:1,manualOpening:-500})).status).toBe(200);
+    expect(await at("2027-01")).toMatchObject({opening:-2500});
+    expect((await load("2026-03",2)).carry).toBeUndefined();
+    expect((await save({...rule,revision:2,includePrevious:true})).status).toBe(200);
+    expect(await at("2027-01")).toMatchObject({opening:17000});
+  });
   it("clips archived recurring bills and the two sides of transfers independently",async()=>{
     const save = (e:object,adjustment?:object)=>request(1,{action:"save",entry:e,adjustment});
     const ledger = async (month:string,id=1):Promise<Ledger> => (await request(id,undefined,month)).json();

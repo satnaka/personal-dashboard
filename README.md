@@ -76,6 +76,13 @@ This sets its opening to zero, preserves every transaction, and carries
 the new closing amount forward. Turn it back on to include the previous
 closing cash again. A switch alone never generates a transaction.
 
+Click the **Opening balance** amount in Expenses (or Pay summary for SAR)
+to set a specific opening for that month and currency. Press Enter or ✓
+to save, or Escape or × to cancel. The number replaces the opening without
+changing previous months or posting a transaction. Later months carry the
+revised closing cash until the next manual opening or reset. To resume
+automatic carry, click the number and choose **Use last month's balance**.
+
 Starting with December 2026 (or the account creation month, if later),
 SAR salary is scheduled for the 25th of the month after the work month.
 For example, the November pay summary (total salary, EXT, RDOT and night

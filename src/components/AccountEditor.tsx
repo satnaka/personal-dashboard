@@ -1,6 +1,6 @@
 import { roll } from "./NumberTicker";
 import { useState, type FormEvent } from "react";
-import { CURRENCIES, daysInMonth, money, offsetMonth, parseAmount, type Account, type Adjustment, type Currency } from "../lib/expenses";
+import { CURRENCIES, daysInMonth, money, offsetMonth, parseBalance, type Account, type Adjustment, type Currency } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
 import { Dialog } from "./CalendarParts";
 import { movement, type InvestmentValue } from "../lib/market";
@@ -18,11 +18,10 @@ export function AccountEditor({mode,book,account,close,investment}: {
   const [include,setInclude] = useState(account.includePrevious);
   const [id] = useState(()=> "adjustment:"+crypto.randomUUID());
   const unit = account.currency;
-  const basis = account.net + (include ? account.previousBalance : 0);
+  const manual = account.rule?.manualOpening;
+  const basis = account.net + (include ? account.previousBalance : manual ?? 0);
   const input = value ?? (basis/100).toFixed(2);
-  const typed = input.trim();
-  const minor = parseAmount(typed.replace(/^-/,""));
-  const target = value === null ? basis : minor === null ? null : typed.startsWith("-") ? -minor : minor;
+  const target = value === null ? basis : parseBalance(value);
   const delta = target === null ? null : target-basis;
   const period = book.month.localeCompare(book.today.slice(0,7));
   const date = period === 0 ? book.today : book.month+"-"+daysInMonth(book.month);
@@ -37,9 +36,8 @@ export function AccountEditor({mode,book,account,close,investment}: {
       } else if (mode === "balance") {
         if (delta === null) return setError("Enter a balance with up to 8 digits and 2 decimals.");
         if (delta || include !== account.includePrevious) {
-          await book.commit({action:"save", entry:{kind:"carry",id:"carry:"+unit+":"+book.month,
-            currency:unit,month:book.month,includePrevious:include,revision:account.rule?.revision ?? 0},
-            adjustment:delta ? {id,kind:"adjustment",revision:0,currency:unit,date,amount:delta} : undefined});
+          await book.saveOpening(account,include ? "previous" : manual ?? "off",
+            delta ? {id,kind:"adjustment",revision:0,currency:unit,date,amount:delta} : undefined);
         }
       } else {
         await book.commit({action:"remove",id:mode.id,revision:mode.revision});
@@ -72,6 +70,7 @@ export function AccountEditor({mode,book,account,close,investment}: {
             Include last month's balance
           </label>
           <small>{periodName(offsetMonth(book.month,-1))} · {roll(money(account.previousBalance,unit))}</small>
+          {manual !== undefined && <small>{include ? "Replaces manual opening of " : "Manual opening: "}{roll(money(manual,unit))}</small>}
         </div>
         <label className="form-field"><span>{period===0 ? "Available now" : "Cash on "+date} ({roll(unit)})</span>
           <input required inputMode="decimal" value={input} onChange={e=>setValue(e.target.value)}/>

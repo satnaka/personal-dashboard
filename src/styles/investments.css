@@ -41,7 +41,7 @@
     42% { opacity:1 }
   }
 }
-.balance-action,.balance-sheet > div button { color:var(--unit); font-size:12px; font-weight:500; text-align:left }
+.balance-action,.balance-sheet > div > button { color:var(--unit); font-size:12px; font-weight:500; text-align:left }
 .balance-action { padding:4px 0 8px; justify-self:end }
 .expense-heading .portfolio-link { font-size:12px; padding-inline:12px }
 .buy-fields { display:grid; gap:14px; border-block:1px solid var(--line); padding:16px 0 }

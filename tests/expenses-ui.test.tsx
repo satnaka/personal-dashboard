@@ -80,6 +80,45 @@ it("reconciles current cash and hides an account without exposing owner tools",a
   expect(screen.queryByRole("button",{name:"MYR expenses"})).toBeNull();
 },20000);
 
+it("edits opening cash from the displayed number without making a transaction",async()=>{
+  click("Expenses");
+  const sar = () => screen.findByRole("button",{name:"SAR expenses"});
+  await sar();
+  const edit = () => fireEvent.click(screen.getByRole("button",{name:/Edit opening balance/}));
+  edit();
+  const field = "Opening balance (SAR)";
+  expect(screen.getByLabelText(field)).toHaveFocus();
+  fill(field,"0.001");
+  click("Save opening balance");
+  expect(screen.getByRole("alert")).toHaveTextContent("2 decimals");
+  fireEvent.keyDown(screen.getByLabelText(field),{key:"Escape"});
+  expect(book.carry).toBeUndefined();
+  edit();
+  fill(field,"450.25");
+  fireEvent.keyDown(screen.getByLabelText(field),{key:"Enter"});
+  await screen.findByText("Opening balance · Manual");
+  expect(await sar()).toHaveTextContent("450.25");
+  expect(book.funds).toBeUndefined();
+  expect(book.entries).toHaveLength(0);
+  click("Refresh expenses");
+  expect(await sar()).toHaveTextContent("450.25");
+  click("Set available balance");
+  expect(screen.getByLabelText("Available now (SAR)")).toHaveValue("450.25");
+  fill("Available now (SAR)","500.25");
+  click("Save balance");
+  await screen.findByText("Balance adjustment");
+  expect(book.funds).toMatchObject([{amount:5000}]);
+  expect(book.carry?.[0].manualOpening).toBe(45025);
+  click("Mask amounts");
+  expect(screen.queryByRole("button",{name:/Edit opening balance/})).toBeNull();
+  click("Reveal amounts");
+  edit();
+  fireEvent.click(screen.getByRole("button",{name:/Use last month's balance/}));
+  await waitFor(()=>expect(screen.queryByText("Opening balance · Manual")).toBeNull());
+  expect(await sar()).toHaveTextContent("50.00");
+  expect(book.carry?.[0].includePrevious).toBe(true);
+},20000);
+
 it("lets a user choose the opening separately from the final balance",async()=>{
   book.funds=[{kind:"opening",id:"opening:SAR",currency:"SAR",amount:40000,revision:1}];
   click("Expenses");
