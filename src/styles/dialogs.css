@@ -55,6 +55,19 @@ dialog.sheet:has(.sidebar-content) { margin:0 auto 0 0; width:min(86vw,345px); -
 .pattern-modal-body p { font-size:13px; color:var(--muted) }
 .pattern-modal-body .pattern-error { color:var(--danger); margin:0 }
 .pattern-mode button { flex:1; min-height:36px; padding-inline:4px }
+.undo-link,.pattern-notice button { min-height:34px; font-size:13px; font-weight:600; color:var(--text) }
+.pattern-tools { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+.pattern-tools + small { margin-top:-8px; line-height:1.45 }
+.pattern-notice { gap:14px; padding-block:3px }
+.pattern-notice span { margin-right:auto }
+.active-filter:is(.pattern-notice,.save-error) span { white-space:normal; line-height:1.4 }
+.active-filter.save-error { color:var(--danger) }
+.undo-link:hover,.pattern-notice button:hover { text-decoration:underline; text-underline-offset:3px }
+.undo-link:active,.pattern-notice button:active { transform:scale(.98) }
+.undo-dates {
+  list-style:none; margin:0; padding:0; max-height:30dvh; overflow:auto;
+  font-size:14px; line-height:1.8; font-variant-numeric:tabular-nums;
+}
 .pattern-phase select {
   font:inherit; font-weight:400; background:var(--bg); color:var(--text);
   border:1px solid var(--stroke); box-shadow:var(--shadow); border-radius:11px;

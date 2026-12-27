@@ -46,7 +46,7 @@ beforeEach(() => {
     return Response.json(change);
   }));
   render(<DutyDashboard user={{username:"demo",displayName:"Test"}} theme="light"
-    onThemeChange={vi.fn()} onLogout={vi.fn()} shifts={[]} setShifts={vi.fn()}
+    onThemeChange={vi.fn()} onLogout={vi.fn()} calendar={{shifts:[]}} setCalendar={vi.fn()}
     salary={DEFAULT_SALARY_SETTINGS} setSalary={vi.fn()} />);
 });
 afterEach(() => {

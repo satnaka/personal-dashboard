@@ -81,8 +81,8 @@ export function planContinuation(shifts: DutyShift[], start: string, end: string
 }
 
 // Recheck dates at commit time, including entries hidden by calendar filters.
-export function addToEmptyDates(current: DutyShift[], additions: DutyShift[]) {
-  const dates = new Set(current.map(shift => shift.date));
+export function addToEmptyDates(current: DutyShift[], additions: DutyShift[], allowExtras = false) {
+  const dates = new Set(current.filter(s => !allowExtras || isRosterShiftType(s.type)).map(s => s.date));
   const ids = new Set(current.map(shift => shift.id));
   const next = [...current];
   for (const entry of additions) {

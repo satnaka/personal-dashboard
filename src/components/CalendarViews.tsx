@@ -7,6 +7,7 @@ import {
 } from "../lib/calendar";
 import { formatHours, getShiftDefinition, toDateKey, type DutyShift } from "../lib/duty";
 import { ShiftIcon } from "./CalendarParts";
+import type { useDateCopy } from "./useDateCopy";
 import { amountText, money, type Currency, type DailyTotal } from "../lib/expenses";
 
 interface Spending {
@@ -56,11 +57,13 @@ function Entry({ shift, onEdit }: Pick<ViewProps, "onEdit"> & { shift: DutyShift
   );
 }
 
-export function Month({ selected, now, schedule, onDay, onNew, onEdit, spending }: ViewProps) {
+export function Month({ selected, now, schedule, onDay, onNew, onEdit, spending, copy }: ViewProps & {
+  copy: ReturnType<typeof useDateCopy>
+}) {
   const today = toDateKey(now);
   const days = monthGrid(selected);
   return (
-    <div className="month">
+    <div className="month" data-copying={copy.active || undefined} onPointerLeave={copy.leave}>
       <header>{WEEKDAYS.map(day => <span key={day}>{day}</span>)}</header>
       <div className="month-weeks" style={{gridTemplateRows: "repeat(" + days.length / 7 + ", minmax(min-content, auto))"}}>
         {days.map(date => {
@@ -68,7 +71,8 @@ export function Month({ selected, now, schedule, onDay, onNew, onEdit, spending 
           const rows = schedule.get(key) ?? [];
           const full = dateLabel(date, {dateStyle: "full"});
           return (
-            <div className={"day-cell" + (date.getMonth() !== selected.getMonth() ? " outside" : "")} key={key}>
+            <div className={"day-cell" + (date.getMonth() !== selected.getMonth() ? " outside" : "")}
+              key={key} {...copy.cell(key)}>
               <button className="cell-add" aria-label={"Add duty on " + full} onClick={() => onNew(date)}>
                 <Plus size={15} />
               </button>

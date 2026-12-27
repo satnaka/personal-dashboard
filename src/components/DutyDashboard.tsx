@@ -5,8 +5,8 @@ import {
   PanelLeft, Plus, Repeat2, Search, Sun, Wallet, X, Eye, EyeOff, ReceiptText
 } from "lucide-react";
 import {
-  calculateOvertime, createShiftId, DEFAULT_PATTERN_START, formatHours, generateShiftPattern,
-  getShiftDefinition, getUpcomingShift, isRosterShiftType, parseDateKey, SHIFT_TYPES,
+  calculateOvertime, DEFAULT_PATTERN_START, formatHours,
+  getShiftDefinition, getUpcomingShift, parseDateKey, SHIFT_TYPES,
   toDateKey, type DutyShift, type SalarySettings, type ShiftType
 } from "../lib/duty";
 import {
@@ -19,7 +19,9 @@ import { Month, Agenda, TimeGrid } from "./CalendarViews";
 import { ShiftSky } from "./ShiftSky";
 import { ShiftModal } from "./ShiftModal";
 import { ShiftPatternModal } from "./ShiftPatternModal";
-import { addToEmptyDates } from "../lib/shiftPattern";
+import { PatternUndoDialog } from "./PatternUndoDialog";
+import { useDateCopy } from "./useDateCopy";
+import { applyPattern, planPaste, sorted, type CalendarState } from "../lib/patternUndo";
 import { PaySummary } from "./PaySummary";
 import { SalaryHistory } from "./SalaryHistory";
 import { ReceiptRain } from "./ReceiptRain";
@@ -32,26 +34,26 @@ interface DutyDashboardProps {
   theme: Theme;
   onThemeChange: () => void;
   onLogout: () => void;
-  shifts: DutyShift[];
-  setShifts: Dispatch<SetStateAction<DutyShift[]>>;
+  calendar: CalendarState;
+  saveError?: string;
+  setCalendar: Dispatch<SetStateAction<CalendarState>>;
   salary: SalarySettings;
   setSalary: Dispatch<SetStateAction<SalarySettings>>;
 }
 
-type Overlay = { kind: "pattern" | "pay" | "menu" }
+type Overlay = { kind: "pattern" | "pay" | "menu" | "undo" }
   | { kind: "salary"; workMonth?: string }
   | { kind: "shift"; date: string; hour?: number; shift?: DutyShift };
 
 const allTypes = SHIFT_TYPES.map(def => def.id);
 const mobileQuery = "(max-width: 899px)";
 
-function sorted(entries: DutyShift[]) {
-  return entries.sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
-}
-
 export function DutyDashboard({
-  user, theme, onThemeChange, onLogout, shifts, setShifts, salary, setSalary
+  user, theme, onThemeChange, onLogout, calendar, setCalendar, salary, setSalary, saveError
 }: DutyDashboardProps) {
+  const { shifts, patternUndo } = calendar;
+  const [notice, setNotice] = useState("");
+  const copy = useDateCopy(shifts, apply);
   const [now, setNow] = useState(() => new Date());
   const [selected, setSelected] = useState(() =>
     toDateKey(now) < DEFAULT_PATTERN_START ? parseDateKey(DEFAULT_PATTERN_START) : now
@@ -125,27 +127,22 @@ export function DutyDashboard({
     setOverlay({ kind: "shift", date: shift.date, shift });
   }
   function onSave(shift: DutyShift) {
-    setShifts(current => sorted([...current.filter(item => item.id !== shift.id), shift]));
+    setCalendar(current => ({ ...current, shifts: sorted([...current.shifts.filter(item => item.id !== shift.id), shift]) }));
     if (!visible.includes(shift.type)) setVisible([...visible, shift.type]);
     setQuery("");
     setSelected(parseDateKey(shift.date));
     close();
   }
-  function paste(start: string, end: string) {
-    const keep = shifts.filter(s => s.date < start || s.date > end || !isRosterShiftType(s.type));
-    const ids = new Set(keep.map(s => s.id));
-    const pattern = generateShiftPattern(start, end);
-    // A pattern duty may have been converted into leave or moved outside the range.
-    for (const entry of pattern) if (ids.has(entry.id)) entry.id = createShiftId();
-    setShifts(sorted([...keep, ...pattern]));
-    showPattern(start);
-  }
-  function continuePattern(additions: DutyShift[]) {
-    if (!additions.length) return;
-    setShifts(current => sorted(addToEmptyDates(current, additions)));
-    showPattern(additions[0].date);
+  function apply(next: ReturnType<typeof applyPattern>, message?: string) {
+    const { applied, mode } = next.patternUndo;
+    if (!applied.length) return;
+    setCalendar(next);
+    setNotice(message || (mode === "paste" ? "Pattern pasted" : "Pattern continued") +
+      " · " + applied.length + (applied.length === 1 ? " day" : " days"));
+    showPattern(applied[0][0]);
   }
   function showPattern(start: string) {
+    copy.cancel();
     setSelected(parseDateKey(start));
     setView("Month");
     reset();
@@ -259,13 +256,26 @@ export function DutyDashboard({
           </h1>
           <nav className="switcher" aria-label="Calendar view">
             {VIEWS.map(mode => (
-              <button key={mode} aria-pressed={view === mode} onClick={() => setView(mode)}>{mode}</button>
+            <button key={mode} aria-pressed={view === mode} onClick={() => { copy.cancel(); setView(mode); }}>{mode}</button>
             ))}
           </nav>
           <button className="primary-button add-duty" aria-label="Add duty" onClick={() => onNew(selected)}>
             <Plus size={18} /><span>Add duty</span>
           </button>
         </header>
+        {saveError && <div className="active-filter save-error" role="alert">
+          <span>Not saved. {saveError}</span>
+          <button onClick={() => window.location.reload()}>Reload</button>
+        </div>}
+        {copy.active && !copy.dragging && <div className="active-filter pattern-notice" role="status">
+          <span>{copy.prompt}</span>
+          <button onClick={copy.cancel}>Cancel</button>
+        </div>}
+        {(!copy.active || copy.dragging) && !saveError && notice && <div className="active-filter pattern-notice" role="status">
+          <span>{notice}</span>
+          {patternUndo && <button onClick={() => setOverlay({kind:"undo"})}>Undo</button>}
+          <button aria-label="Dismiss pattern notice" onClick={() => setNotice("")}><X size={15} /></button>
+        </div>}
         {filtering && (
           <div className="active-filter">
             <span>{term ? "Search: " + query + " · " : ""}{roll(visible.length)} of {roll(allTypes.length)} duty types</span>
@@ -276,7 +286,7 @@ export function DutyDashboard({
           <span>Expenses: {book.error}</span><button onClick={book.reload}>Retry</button>
         </div>}
         <section className="view" aria-label={view + " view"} key={view}>
-          {view === "Month" ? <Month {...viewProps} /> : view === "Agenda" ?
+          {view === "Month" ? <Month {...viewProps} copy={copy} /> : view === "Agenda" ?
             <Agenda {...viewProps} /> : <TimeGrid {...viewProps} week={view === "Week"} />}
         </section>
         <footer className="calendar-footer">
@@ -294,7 +304,7 @@ export function DutyDashboard({
               {book.visible ? <Eye /> : <EyeOff />}
             </button>
           </div>
-          <button className="secondary-button" onClick={() => setOverlay({kind: "pattern"})}
+          <button className="secondary-button" onClick={() => { copy.cancel(); setOverlay({kind: "pattern"}); }}
             aria-label="Shift pattern"><Repeat2 size={16} /><span>Shift pattern</span></button>
           <button className="secondary-button" onClick={() => setOverlay({kind: "pay"})}
             aria-label="Pay summary"><Wallet size={16} /><span>Pay summary</span></button>
@@ -303,10 +313,22 @@ export function DutyDashboard({
       {payDialog}
       {receipt}
       {overlay?.kind === "pattern" && <ShiftPatternModal shifts={shifts} selected={selected}
-        onClose={close} onPaste={paste} onContinue={continuePattern} />}
+        onCopyDates={() => { close(); reset(); setView("Month"); copy.start(); }}
+        onUndo={patternUndo ? () => setOverlay({kind:"undo"}) : undefined}
+        onClose={close} onPaste={(start,end) => apply(planPaste(shifts,start,end))}
+        onContinue={entries => apply(applyPattern(shifts,entries,"continue"))} />}
+      {overlay?.kind === "undo" && patternUndo && <PatternUndoDialog shifts={shifts} undo={patternUndo}
+        onClose={close} onConfirm={(next, date) => {
+          setCalendar({shifts: next});
+          setNotice("Pattern undone");
+          showPattern(date);
+        }} />}
       {overlay?.kind === "shift" && <ShiftModal date={overlay.date} hour={overlay.hour}
         shift={overlay.shift} onClose={close} onSave={onSave}
-        onDelete={id => { setShifts(current => current.filter(s => s.id !== id)); close(); }} />}
+        onDelete={id => {
+          setCalendar(current => ({...current, shifts: current.shifts.filter(s => s.id !== id)}));
+          close();
+        }} />}
     </div>
   );
 }

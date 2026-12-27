@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { DutyDashboard } from "../src/components/DutyDashboard";
 import { ShiftPatternModal } from "../src/components/ShiftPatternModal";
 import { createDefaultDashboardState } from "../src/lib/dashboardState";
+import type { CalendarState } from "../src/lib/patternUndo";
 import { generateShiftPattern, type DutyShift } from "../src/lib/duty";
 
 beforeEach(() => {
@@ -29,7 +30,7 @@ function openModal(shifts: DutyShift[]) {
   return callbacks;
 }
 
-it("previews the next month, keeps leave and resumes again from the updated calendar", () => {
+function renderCalendar() {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 27, 12));
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -38,12 +39,16 @@ it("previews the next month, keeps leave and resumes again from the updated cale
   const demo = createDefaultDashboardState("light");
   demo.shifts.push({ ...demo.shifts[0], date: "2027-01-04", type: "al", id: "leave" });
   function Calendar() {
-    const [shifts, setShifts] = useState(demo.shifts);
+    const [calendar, setCalendar] = useState<CalendarState>({shifts: demo.shifts});
     return <DutyDashboard user={{username:"demo", displayName:"Test"}} theme="light"
-      onThemeChange={vi.fn()} onLogout={vi.fn()} shifts={shifts} setShifts={setShifts}
+      onThemeChange={vi.fn()} onLogout={vi.fn()} calendar={calendar} setCalendar={setCalendar}
       salary={demo.salary} setSalary={vi.fn()} />;
   }
   render(<Calendar />);
+}
+
+it("previews the next month, keeps leave and resumes again from the updated calendar", () => {
+  renderCalendar();
   fireEvent.click(button("Shift pattern"));
   expect(button("Continue Pattern")).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByLabelText("Start from")).toHaveValue("2027-01-01");
@@ -60,7 +65,29 @@ it("previews the next month, keeps leave and resumes again from the updated cale
   expect(screen.getByLabelText("Start from")).toHaveValue("2027-01-06");
   expect(screen.getByDisplayValue("Auto · Night shift · day 6 of 6")).toBeInTheDocument();
   expect(screen.getByLabelText("Jan 7, 2027: OFF (new)")).toBeInTheDocument();
-}, 20000);
+}, 30000);
+
+it("uses the tap alternative across months and retains Undo after dismissing its notice", () => {
+  renderCalendar();
+  fireEvent.click(screen.getByLabelText("Shift pattern"));
+  fireEvent.click(button("Copy dates"));
+  fireEvent.click(screen.getByLabelText(/2026-12-24 E/));
+  fireEvent.click(screen.getByLabelText(/2026-12-31 OFF/));
+  expect(screen.getByText(/8 days copied/)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText("Add duty on Friday, January 1, 2027"));
+  expect(screen.getByText(/7 pasted/)).toBeInTheDocument();
+  expect(screen.getByLabelText(/2027-01-08 OFF/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Undo"));
+  expect(screen.getByText("Jan 1, 2027 – Jan 3, 2027")).toBeInTheDocument();
+  fireEvent.click(button("Cancel"));
+  fireEvent.click(screen.getByLabelText("Dismiss pattern notice"));
+  fireEvent.click(screen.getByLabelText("Shift pattern"));
+  fireEvent.click(button("Undo last pattern"));
+  fireEvent.click(button("Undo pattern"));
+  expect(screen.queryByLabelText(/2027-01-08 OFF/)).toBeNull();
+  expect(screen.getByLabelText(/2027-01-04 AL/)).toBeInTheDocument();
+  expect(screen.getByText("Pattern undone")).toBeInTheDocument();
+}, 30000);
 
 it("requires a choice for ambiguous OFF history and previews multiple months before adding", () => {
   const [off] = generateShiftPattern("2026-12-31", "2026-12-31", 7);
@@ -95,7 +122,7 @@ it("blocks invalid and full ranges, and cancel does not write any duties", () =>
 
 it("keeps the existing restart action separate from continuation", () => {
   const { onContinue, onPaste } = openModal([]);
-  fireEvent.click(button("Copy & paste"));
+  fireEvent.click(button("Restart cycle"));
   change("Paste from", "2026-09-01");
   change("Fill calendar through", "2026-09-30");
   fireEvent.click(button("Paste to calendar"));

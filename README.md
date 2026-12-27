@@ -21,6 +21,15 @@ with a repeating 24-day rotation:
 2 days Off
 ```
 
+In **Month**, drag from the first to the last date, then click the first date
+of the destination. On touch screens choose **Shift pattern → Copy dates**,
+tap the first and last day, then tap the destination. You can change months
+before pasting. Cancel or press Escape to leave copy mode.
+
+Only E, N, L and OFF are copied. Empty dates, leave and overtime-only dates
+keep their place as gaps. No notes, leave, EXT or RDOT are copied. Occupied
+destinations are skipped without shifting the days that follow.
+
 Use **Shift pattern → Continue Pattern** below the calendar to resume after
 your last scheduled shift or OFF day. Choose the end date, check the preview,
 then select **Add to calendar**. Only empty dates are filled. Existing duties,
@@ -31,9 +40,16 @@ that date. A partial work block may be marked as an estimate; check or change
 **Starting shift** before adding. If the history is missing or a run of OFF
 days is ambiguous, choose the position in the cycle manually.
 
-**Copy & paste** still restarts the cycle on Early and replaces roster shifts
+**Restart cycle** restarts the cycle on Early and replaces roster shifts
 in the selected range, preserving EXT, RDOT, TOIL, SL and AL. Leave does not
 count towards pay.
+
+**Undo** is available after a paste, continuation or restart. Review the
+affected dates before confirming. **Shift pattern → Undo last pattern**
+also works after a reload. Each account keeps one undo record, replaced by
+the next pattern action. Later edits are skipped. Changes made before this
+feature was enabled have no undo record. Reload an older tab before editing
+if a newer calendar has been saved elsewhere.
 
 ## Overtime calculation
 

@@ -92,25 +92,28 @@ export async function logoutCloud() {
   );
 }
 
-export async function loadCloudState(): Promise<DashboardState | null> {
+export async function loadCloudState(username: string) {
   const response = await checked(
     await fetch("/api/state", {
       credentials: "same-origin",
+      headers: { "X-Dashboard-User": username },
       cache: "no-store"
     })
   );
   if (response.status === 204) {
-    return null;
+    return { state: null, revision: "new" };
   }
-  return (await response.json()) as DashboardState;
+  const revision = response.headers.get("X-Dashboard-Revision");
+  if (!revision) throw new Error("Could not check calendar version. Reload to try again.");
+  return { state: (await response.json()) as DashboardState, revision };
 }
 
-export async function saveCloudState(state: DashboardState) {
+export async function saveCloudState(state: DashboardState, username: string, revision: string) {
   const response = await checked(
     await fetch("/api/state", {
       method: "PUT",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Dashboard-User": username, "X-Dashboard-Revision": revision },
       body: JSON.stringify(state)
     })
   );

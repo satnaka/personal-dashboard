@@ -11,12 +11,12 @@ import {
   type SalarySettings,
   type ShiftType
 } from "./duty";
+import type { CalendarState, PatternUndo } from "./patternUndo";
 
 export type Theme = "light" | "dark";
 
-export interface DashboardState {
+export interface DashboardState extends CalendarState {
   version: 1;
-  shifts: DutyShift[];
   salary: SalarySettings;
   theme: Theme;
 }
@@ -84,6 +84,35 @@ function normalizeShift(value: unknown): DutyShift | null {
   };
 }
 
+function normalizeUndo(value: unknown): PatternUndo | undefined {
+  if (!value || typeof value !== "object") return;
+  const { mode, applied, previous } = value as Partial<PatternUndo>;
+  if ((mode !== "paste" && mode !== "continue" && mode !== "copy") ||
+      !Array.isArray(applied) || !applied.length || applied.length > 5000 ||
+      !Array.isArray(previous) || previous.length > 5000 || (mode !== "paste" && previous.length)) return;
+  const dates = new Set<string>();
+  const ids = new Set<string>();
+  for (const item of applied) {
+    if (!Array.isArray(item) || item.length !== 3) return;
+    const [date, id, phase] = item;
+    if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || dates.has(date) ||
+        typeof id !== "string" || !id || id.length > 160 || ids.has(id) ||
+        !(typeof phase === "number" ? Number.isInteger(phase) && SHIFT_PATTERN_CYCLE[phase]
+          : mode === "copy" && isRosterShiftType(phase))) return;
+    dates.add(date);
+    ids.add(id);
+  }
+  ids.clear();
+  const originals: DutyShift[] = [];
+  for (const raw of previous) {
+    const shift = normalizeShift(raw);
+    if (!shift || !isRosterShiftType(shift.type) || !dates.has(shift.date) || ids.has(shift.id)) return;
+    originals.push(shift);
+    ids.add(shift.id);
+  }
+  return { mode, applied, previous: originals };
+}
+
 function normalizeSalary(value: unknown): SalarySettings {
   const candidate =
     value && typeof value === "object" ? (value as Partial<SalarySettings>) : {};
@@ -128,6 +157,7 @@ export function normalizeDashboardState(
   return {
     version: 1,
     shifts: candidate.shifts.map(normalizeShift).filter((shift): shift is DutyShift => !!shift),
+    patternUndo: normalizeUndo(candidate.patternUndo),
     salary: normalizeSalary(candidate.salary),
     theme: isTheme(candidate.theme) ? candidate.theme : fallbackTheme
   };

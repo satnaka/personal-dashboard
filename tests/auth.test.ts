@@ -4,6 +4,10 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { onRequestGet, onRequestPost, onRequestDelete } from "../functions/api/auth";
 import type { DashboardEnv, PreparedStatement } from "../functions/_shared";
+import { createStoredSession } from "../functions/_shared";
+import { onRequestGet as loadState, onRequestPut as storeState } from "../functions/api/state";
+import { createDefaultDashboardState, normalizeDashboardState } from "../src/lib/dashboardState";
+import { planPaste, planUndo } from "../src/lib/patternUndo";
 
 // Exercise the actual D1 SQL, including RETURNING and conditional writes, in memory.
 let db: DatabaseSync;
@@ -12,6 +16,31 @@ const mail = "member@example.com";
 const messages: { userId: string; email: string }[] = [];
 let providerUser: { $id: string; email: string; status: boolean; emailVerification: boolean };
 const otp = () => "01234" + messages.length;
+
+it("saves undo with its roster, rejects stale or other-account tabs and restores after reloading", async () => {
+  const token = await createStoredSession(env,1);
+  function request(revision: string, state?: object, user = "member") {
+    const request = new Request("https://example.com/api/state", {
+      headers: { Cookie:"personal_dashboard_session=" + token, "X-Dashboard-User":user,
+        "X-Dashboard-Revision":revision, "Content-Type":"application/json" },
+      method: state ? "PUT" : "GET", body: state ? JSON.stringify(state) : undefined
+    });
+    return (state ? storeState : loadState)({env, request, waitUntil() {}});
+  }
+  const original = createDefaultDashboardState("light");
+  const update = { ...original, ...planPaste(original.shifts, "2027-01-01","2027-01-03") };
+  expect((await request("new",update)).status).toBe(200);
+  expect((await request("new",original)).status).toBe(409);
+  const response = await request("");
+  const rev = response.headers.get("X-Dashboard-Revision")!;
+  const loaded = normalizeDashboardState(await response.json(),"dark")!;
+  expect(loaded.patternUndo?.applied).toHaveLength(3);
+  expect((await request(rev,original,"other")).status).toBe(409);
+  const shifts = planUndo(loaded.shifts,loaded.patternUndo!).shifts;
+  expect((await request(rev,{...original,shifts})).status).toBe(200);
+  expect((await request(rev,update)).status).toBe(409);
+  expect(await (await request("")).json()).toEqual(original);
+});
 
 beforeEach(() => {
   db = new DatabaseSync(":memory:");

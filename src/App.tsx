@@ -18,7 +18,8 @@ import {
   type DashboardState,
   type Theme
 } from "./lib/dashboardState";
-import { DEFAULT_SALARY_SETTINGS, type DutyShift } from "./lib/duty";
+import { DEFAULT_SALARY_SETTINGS } from "./lib/duty";
+import type { CalendarState } from "./lib/patternUndo";
 import { LEGACY_DASHBOARD_URL } from "./lib/legacyHandoff";
 
 type BootPhase = "checking" | "locked" | "loading" | "ready";
@@ -30,7 +31,9 @@ interface AppProps {
 
 export default function App({ legacyState, initialTheme }: AppProps) {
   const [theme, setTheme] = useState<Theme>(legacyState?.theme ?? initialTheme);
-  const [shifts, setShifts] = useState<DutyShift[]>([]);
+  const [calendar, setCalendar] = useState<CalendarState>({shifts: []});
+  const [saveError, setSaveError] = useState("");
+  const session = useRef<{username: string; revision: string; saved: string} | null>(null);
   const [salary, setSalary] = useState({ ...DEFAULT_SALARY_SETTINGS });
   const [bootPhase, setBootPhase] = useState<BootPhase>("checking");
   const [accessBusy, setAccessBusy] = useState(false);
@@ -45,15 +48,15 @@ export default function App({ legacyState, initialTheme }: AppProps) {
     document.documentElement.style.colorScheme = theme;
   }, [theme]);
 
-  async function hydrateCloudState() {
+  async function hydrateCloudState(username: string) {
     setBootPhase("loading");
-    const remoteValue = await loadCloudState();
-    const remoteState = normalizeDashboardState(remoteValue, theme);
+    const remote = await loadCloudState(username);
+    const remoteState = normalizeDashboardState(remote.state, theme);
     const nextState =
       legacyStateRef.current ?? remoteState ?? createDefaultDashboardState(theme);
 
     if (legacyStateRef.current || !remoteState) {
-      await saveCloudState(nextState);
+      remote.revision = (await saveCloudState(nextState, username, remote.revision)).updatedAt;
     }
 
     if (legacyStateRef.current) {
@@ -62,8 +65,13 @@ export default function App({ legacyState, initialTheme }: AppProps) {
       return;
     }
 
+    session.current = { username, revision: remote.revision, saved: JSON.stringify({
+      version: 1, shifts: nextState.shifts, patternUndo: nextState.patternUndo,
+      salary: nextState.salary, theme: nextState.theme
+    }) };
+    setSaveError("");
     setTheme(nextState.theme);
-    setShifts(nextState.shifts);
+    setCalendar({shifts: nextState.shifts, patternUndo: nextState.patternUndo});
     setSalary(nextState.salary);
     setBootPhase("ready");
   }
@@ -82,7 +90,7 @@ export default function App({ legacyState, initialTheme }: AppProps) {
           return;
         }
         setCurrentUser(sessionUser);
-        await hydrateCloudState();
+        await hydrateCloudState(sessionUser.username);
       } catch (error) {
         setAccessError(error instanceof Error ? error.message : "Cloud connection failed");
         setBootPhase("locked");
@@ -91,32 +99,42 @@ export default function App({ legacyState, initialTheme }: AppProps) {
   }, []);
 
   useEffect(() => {
-    if (bootPhase !== "ready") {
+    const owner = session.current;
+    if (bootPhase !== "ready" || !owner) {
       return;
     }
 
     const snapshot: DashboardState = {
       version: 1,
-      shifts,
+      ...calendar,
       salary,
       theme
     };
+    const serialized = JSON.stringify(snapshot);
     const timer = window.setTimeout(() => {
       saveQueue.current = saveQueue.current
         .then(async () => {
-          await saveCloudState(snapshot);
+          if (session.current !== owner || serialized === owner.saved) return;
+          const result = await saveCloudState(snapshot, owner.username, owner.revision);
+          owner.revision = result.updatedAt;
+          owner.saved = serialized;
+          if (session.current === owner) setSaveError("");
         })
         .catch((error) => {
+          if (session.current !== owner) return;
           if (error instanceof CloudAuthRequiredError) {
+            session.current = null;
             setBootPhase("locked");
             setCurrentUser(null);
             setAccessError("Your cloud session expired. Sign in again.");
+          } else {
+            setSaveError(error instanceof Error ? error.message : "Could not save calendar.");
           }
         });
-    }, 450);
+    }, 100);
 
     return () => window.clearTimeout(timer);
-  }, [bootPhase, salary, shifts, theme]);
+  }, [bootPhase, salary, calendar, theme]);
 
   async function handleAuthentication(request: CloudAuthRequest) {
     setAccessBusy(true);
@@ -124,7 +142,7 @@ export default function App({ legacyState, initialTheme }: AppProps) {
     try {
       const user = await authenticateCloud(request);
       setCurrentUser(user);
-      await hydrateCloudState();
+      await hydrateCloudState(user.username);
     } catch (error) {
       setAccessError(
         error instanceof Error && error.message !== "Cloud request failed"
@@ -146,7 +164,8 @@ export default function App({ legacyState, initialTheme }: AppProps) {
       // The local account view should close even if the expired session is already gone.
     } finally {
       setCurrentUser(null);
-      setShifts([]);
+      session.current = null;
+      setCalendar({shifts: []});
       setSalary({ ...DEFAULT_SALARY_SETTINGS });
       setAccessError("");
       setBootPhase("locked");
@@ -180,8 +199,9 @@ export default function App({ legacyState, initialTheme }: AppProps) {
       onLogout={handleLogout}
       theme={theme}
       onThemeChange={toggleTheme}
-      shifts={shifts}
-      setShifts={setShifts}
+      calendar={calendar}
+      setCalendar={setCalendar}
+      saveError={saveError}
       salary={salary}
       setSalary={setSalary}
     />

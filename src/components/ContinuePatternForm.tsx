@@ -4,6 +4,7 @@ import {
   getShiftDefinition, parseDateKey, SHIFT_PATTERN_CYCLE as cycle, toDateKey, type DutyShift
 } from "../lib/duty";
 import { continuationStart, detectRotation, planContinuation, rangeError } from "../lib/shiftPattern";
+import { applyPattern, fitsCalendar } from "../lib/patternUndo";
 
 interface Props {
   shifts: DutyShift[];
@@ -35,9 +36,8 @@ export function ContinuePatternForm({shifts, selected, onContinue, onClose}: Pro
   const error = rangeError(start, end);
   const plan = useMemo(() => offset === undefined ? [] : planContinuation(shifts, start, end, offset),
     [shifts, start, end, offset]);
-  // Leave room for the settings envelope in the state API's 900 KB limit.
-  const tooLarge = shifts.length + plan.length > 5000 ||
-    (plan.length > 0 && new Blob([JSON.stringify([...shifts, ...plan])]).size > 899_000);
+  const tooLarge = useMemo(() => plan.length > 0 && !fitsCalendar(applyPattern(shifts, plan, "continue")),
+    [shifts, plan]);
   const warning = error || (tooLarge ? "This range exceeds the calendar storage limit. Choose fewer dates." : "");
   const ready = !warning && plan.length > 0;
 

@@ -9,6 +9,7 @@ import {
 import { Dialog } from "./CalendarParts";
 import { ContinuePatternForm } from "./ContinuePatternForm";
 import { rangeError } from "../lib/shiftPattern";
+import { fitsCalendar, planPaste } from "../lib/patternUndo";
 import {
   DEFAULT_PATTERN_END,
   DEFAULT_PATTERN_START,
@@ -19,6 +20,8 @@ interface ShiftPatternModalProps {
   shifts: DutyShift[];
   selected: Date;
   onContinue: (additions: DutyShift[]) => void;
+  onUndo?: () => void;
+  onCopyDates?: () => void;
   onClose: () => void;
   onPaste: (startDate: string, endDate: string) => void;
 }
@@ -48,9 +51,17 @@ export function ShiftPatternModal(props: ShiftPatternModalProps) {
   return (
     <Dialog title="Shift pattern" onClose={props.onClose}>
       <div className="pattern-modal-body">
+        <div className="pattern-tools">
+          {props.onCopyDates && <button className="secondary-button" type="button"
+            onClick={props.onCopyDates}>Copy dates</button>}
+          {props.onUndo && <button className="undo-link" type="button" onClick={props.onUndo}>
+            Undo last pattern
+          </button>}
+        </div>
+        {props.onCopyDates && <small>Drag or tap a date range, then select where to paste. Only empty days are filled.</small>}
         <div className="switcher pattern-mode" role="group" aria-label="Pattern mode">
           <button aria-pressed={resume} onClick={() => setResume(true)}>Continue Pattern</button>
-          <button aria-pressed={!resume} onClick={() => setResume(false)}>Copy &amp; paste</button>
+          <button aria-pressed={!resume} onClick={() => setResume(false)}>Restart cycle</button>
         </div>
         {resume ? <ContinuePatternForm {...props} /> : <PastePattern {...props} />}
       </div>
@@ -59,6 +70,7 @@ export function ShiftPatternModal(props: ShiftPatternModalProps) {
 }
 
 function PastePattern({
+  shifts,
   onClose,
   onPaste
 }: ShiftPatternModalProps) {
@@ -67,7 +79,8 @@ function PastePattern({
   const [copied, setCopied] = useState(false);
 
   const [copyError, setCopyError] = useState(false);
-  const invalidRange = rangeError(startDate, endDate);
+  const invalidRange = rangeError(startDate, endDate) ||
+    (!fitsCalendar(planPaste(shifts, startDate, endDate)) ? "Choose fewer dates to leave room for Undo." : "");
 
   async function copyPattern() {
     try {
