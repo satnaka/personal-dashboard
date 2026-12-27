@@ -21,6 +21,7 @@ interface ShiftPatternModalProps {
   selected: Date;
   onContinue: (additions: DutyShift[]) => void;
   onUndo?: () => void;
+  onRedo?: () => void;
   onCopyDates?: () => void;
   onClose: () => void;
   onPaste: (startDate: string, endDate: string) => void;
@@ -57,8 +58,11 @@ export function ShiftPatternModal(props: ShiftPatternModalProps) {
           {props.onUndo && <button className="undo-link" type="button" onClick={props.onUndo}>
             Undo last pattern
           </button>}
+          {props.onRedo && <button className="undo-link" type="button" onClick={props.onRedo}>
+            Redo pattern
+          </button>}
         </div>
-        {props.onCopyDates && <small>Drag or tap a range, then paste it as many times as you like. Only empty days are filled. Choose Done to finish.</small>}
+        {props.onCopyDates && <small>Hold and drag across dates, or tap the first and last day. Tap a destination to preview, then Paste. Only empty days are filled.</small>}
         <div className="switcher pattern-mode" role="group" aria-label="Pattern mode">
           <button aria-pressed={resume} onClick={() => setResume(true)}>Continue Pattern</button>
           <button aria-pressed={!resume} onClick={() => setResume(false)}>Restart cycle</button>

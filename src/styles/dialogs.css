@@ -66,12 +66,14 @@ dialog.sheet:has(.sidebar-content) { margin:0 auto 0 0; width:min(86vw,345px); -
 .copy-bar button { min-height:38px; white-space:nowrap }
 .copy-bar .copy-next { color:var(--muted); font-size:12px }
 .copy-bar .copy-confirm { background:var(--accent); color:var(--on-accent); padding:0 12px; border-radius:8px }
-.copy-bar button:focus-visible { outline:2px solid var(--text); outline-offset:2px }
+.undo-link:focus-visible, .pattern-notice button:focus-visible { outline:2px solid var(--text); outline-offset:2px }
 @media (max-width:700px) {
   .copy-bar { flex-wrap:wrap; gap:0 10px; padding-block:7px 3px; justify-content:flex-end }
   .copy-bar span { flex-basis:100% }
   .copy-bar .copy-next { margin-right:auto }
   .copy-bar button { min-height:40px; min-width:40px; justify-content:center }
+  .pattern-tools .undo-link { min-height:40px }
+  .pattern-tools .secondary-button:has(~ .undo-link + .undo-link) { flex-basis:100% }
 }
 .active-filter:is(.pattern-notice,.save-error) span { white-space:normal; line-height:1.4 }
 .active-filter.save-error { color:var(--danger) }

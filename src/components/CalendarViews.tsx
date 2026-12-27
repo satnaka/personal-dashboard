@@ -8,6 +8,7 @@ import {
 import { formatHours, getShiftDefinition, toDateKey, type DutyShift } from "../lib/duty";
 import { ShiftIcon } from "./CalendarParts";
 import type { useDateCopy } from "./useDateCopy";
+import { useTouchRange } from "./useTouchRange";
 import { amountText, money, type Currency, type DailyTotal } from "../lib/expenses";
 
 interface Spending {
@@ -62,10 +63,12 @@ export function Month({ selected, now, schedule, onDay, onNew, onEdit, spending,
 }) {
   const today = toDateKey(now);
   const days = monthGrid(selected);
+  const { grid, range } = useTouchRange(copy.pasting, copy.active, copy.copyRange);
   return (
-    <div className="month" data-copying={copy.active || undefined} onPointerLeave={copy.leave}>
+    <div className="month" data-copying={copy.active || !!range || undefined}
+      data-selecting={copy.active && !copy.pasting || undefined} onPointerLeave={copy.leave}>
       <header>{WEEKDAYS.map(day => <span key={day}>{day}</span>)}</header>
-      <div className="month-weeks" style={{gridTemplateRows: "repeat(" + days.length / 7 + ", minmax(min-content, auto))"}}>
+      <div ref={grid} className="month-weeks" style={{gridTemplateRows: "repeat(" + days.length / 7 + ", minmax(min-content, auto))"}}>
         {days.map(date => {
           const key = toDateKey(date);
           const rows = schedule.get(key) ?? [];
@@ -73,7 +76,7 @@ export function Month({ selected, now, schedule, onDay, onNew, onEdit, spending,
           const full = dateLabel(date, {dateStyle: "full"});
           return (
             <div className={"day-cell" + (date.getMonth() !== selected.getMonth() ? " outside" : "")}
-              key={key} {...copy.cell(key)}>
+              key={key} {...copy.cell(key, range ?? undefined)}>
               <button className="cell-add" aria-label={"Add duty on " + full} onClick={() => onNew(date)}>
                 <Plus size={15} />
               </button>

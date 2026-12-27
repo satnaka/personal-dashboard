@@ -65,13 +65,15 @@ export default function App({ legacyState, initialTheme }: AppProps) {
       return;
     }
 
+    const { shifts, patternUndo, patternRedo } = nextState;
+    const nextCalendar = { shifts, patternUndo, patternRedo };
     session.current = { username, revision: remote.revision, saved: JSON.stringify({
-      version: 1, shifts: nextState.shifts, patternUndo: nextState.patternUndo,
+      version: 1, ...nextCalendar,
       salary: nextState.salary, theme: nextState.theme
     }) };
     setSaveError("");
     setTheme(nextState.theme);
-    setCalendar({shifts: nextState.shifts, patternUndo: nextState.patternUndo});
+    setCalendar(nextCalendar);
     setSalary(nextState.salary);
     setBootPhase("ready");
   }

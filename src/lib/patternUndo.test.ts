@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { copyDates, pasteDates } from "./copyDates";
 import { createDefaultDashboardState, normalizeDashboardState } from "./dashboardState";
 import { generateShiftPattern, isLeaveShiftType, type DutyShift } from "./duty";
-import { applyPattern, fitHistory, fitsCalendar, planPaste, planUndo, recordPattern, sorted, undoLatest, type CalendarState } from "./patternUndo";
+import { applyPattern, fitHistory, fitsCalendar, planHistory, planPaste, planUndo, recordPattern, sorted, type CalendarState } from "./patternUndo";
 
 const night = generateShiftPattern("2027-01-01","2027-01-06",8);
 const duty = (date: string, type: DutyShift["type"]): DutyShift => ({
@@ -28,12 +28,49 @@ describe("copy dates and undo", () => {
     expect(calendar.patternUndo?.earlier).toHaveLength(15);
     const edit = duty("2027-01-02","late");
     calendar.shifts = calendar.shifts.map(s=>s.date === edit.date ? edit : s);
+    const expected = calendar.shifts;
     for (let i=15;i>=0;i--) {
       expect(calendar.patternUndo?.applied[0][0]).toBe(new Date(Date.UTC(2027,0,1+24*i)).toISOString().slice(0,10));
-      calendar = undoLatest(calendar.shifts, calendar.patternUndo!).state;
+      calendar = planHistory(calendar,"undo")!.state;
     }
     expect(calendar.patternUndo).toBeUndefined();
     expect(calendar.shifts).toEqual([...source,edit,leave]);
+    calendar = normalizeDashboardState(JSON.parse(JSON.stringify(calendar)),"dark")!;
+    expect(calendar.patternRedo?.earlier).toHaveLength(15);
+    for (let i=0;i<16;i++) {
+      const result = planHistory(calendar,"redo")!;
+      expect(result.dates[0]).toBe(new Date(Date.UTC(2027,0,1+24*i)).toISOString().slice(0,10));
+      calendar = result.state;
+    }
+    expect(calendar.shifts).toEqual(expected);
+    expect(calendar.patternRedo).toBeUndefined();
+    expect(calendar.patternUndo?.earlier).toHaveLength(15);
+    expect(planHistory(calendar,"redo")).toBeNull();
+  });
+
+  it("replays only safe restart dates, then undoes the actual replay", () => {
+    const originals = [duty("2027-01-01","late"),duty("2027-01-02","early"),duty("2027-01-03","sl")];
+    const state = planPaste(originals,"2027-01-01","2027-01-03");
+    const undone = planHistory(state,"undo")!.state;
+    const changed = {...originals[0],notes:"keep my correction"};
+    const ot = duty("2027-01-02","rdot");
+    const modified = sorted([changed,...originals.slice(1),ot]);
+    const redo = planHistory({...undone,shifts:modified},"redo")!;
+    expect(redo.dates).toEqual(["2027-01-02","2027-01-03"]);
+    expect(redo.skipped).toBe(1);
+    expect(redo.state.shifts).toEqual(expect.arrayContaining([changed,ot,originals[2]]));
+    expect(planHistory(redo.state,"undo")!.state.shifts).toEqual(modified);
+  });
+
+  it("leaves occupied days alone and only clears Redo on a successful new pattern", () => {
+    const undone = planHistory(applyPattern([],night,"continue"),"undo")!.state;
+    const blocked = {...undone, shifts:night.map(s => duty(s.date, "al"))};
+    const skip = planHistory(blocked,"redo")!;
+    expect(skip.dates).toEqual([]);
+    expect(skip.state.shifts).toBe(blocked.shifts);
+    expect(skip.state.patternUndo).toBeUndefined();
+    expect(recordPattern(undone,applyPattern([],[],"copy"))).toBe(undone);
+    expect(recordPattern(undone,applyPattern([],night.slice(0,1),"copy")).patternRedo).toBeUndefined();
   });
 
   it("drops only the oldest undo history when space runs low, never calendar entries", () => {

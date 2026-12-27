@@ -19,10 +19,13 @@ export interface PatternHistory extends PatternUndo {
 export interface CalendarState {
   shifts: DutyShift[];
   patternUndo?: PatternHistory;
+  patternRedo?: PatternHistory;
 }
 
 export function sorted(entries: DutyShift[]) {
-  return entries.sort((a,b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+  // Replaying a duty appends it to the list; break ties consistently with the roster first.
+  return entries.sort((a,b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)
+    || Number(isRosterShiftType(b.type)) - Number(isRosterShiftType(a.type)) || a.id.localeCompare(b.id));
 }
 
 export function fitsCalendar(state: CalendarState) {
@@ -33,12 +36,16 @@ export function fitsCalendar(state: CalendarState) {
 // Evict only the oldest history when the cloud payload would otherwise overflow.
 // Callers still check that the roster and newest step fit on their own.
 export function fitHistory(state: CalendarState): CalendarState {
-  if (!state.patternUndo?.earlier?.length || fitsCalendar(state)) return state;
-  const { earlier, ...latest } = state.patternUndo;
+  let low = 0, high = Math.max(state.patternUndo?.earlier?.length ?? 0, state.patternRedo?.earlier?.length ?? 0);
+  if (!high || fitsCalendar(state)) return state;
+  function limit(stack: PatternHistory | undefined, count: number) {
+    if (!stack?.earlier || stack.earlier.length <= count) return stack;
+    const { earlier, ...latest } = stack;
+    return count ? { ...latest, earlier: earlier.slice(0,count) } : latest;
+  }
   const keep = (count: number) => ({
-    shifts: state.shifts, patternUndo: count ? { ...latest, earlier: earlier.slice(0,count) } : latest
+    shifts: state.shifts, patternUndo: limit(state.patternUndo,count), patternRedo: limit(state.patternRedo,count)
   });
-  let low = 0, high = earlier.length;
   while (low + 1 < high) {
     const mid = Math.floor((low + high) / 2);
     if (fitsCalendar(keep(mid))) low = mid;
@@ -47,24 +54,44 @@ export function fitHistory(state: CalendarState): CalendarState {
   return keep(low);
 }
 
+function pushStep(stack: PatternHistory | undefined, step: PatternUndo): PatternHistory {
+  if (!stack) return step;
+  const { earlier = [], ...head } = stack;
+  return { ...step, earlier: [head, ...earlier] };
+}
+
 export function recordPattern(current: CalendarState, change: ReturnType<typeof applyPattern>): CalendarState {
   if (!change.patternUndo.applied.length) return current;
-  if (!current.patternUndo) return change;
-  const { earlier = [], ...previous } = current.patternUndo;
+  // Only a successful new pattern starts a new branch and clears Redo.
   return fitHistory({
     shifts: change.shifts,
-    patternUndo: { ...change.patternUndo, earlier: [previous, ...earlier] }
+    patternUndo: pushStep(current.patternUndo, change.patternUndo)
   });
 }
 
-export function undoLatest(shifts: DutyShift[], history: PatternHistory) {
-  const plan = planUndo(shifts, history);
-  const [next, ...earlier] = history.earlier ?? [];
-  const state = fitHistory({
-    shifts: plan.dates.length ? plan.shifts : shifts,
-    patternUndo: next && earlier.length ? { ...next, earlier } : next
+export type Direction = "undo" | "redo";
+
+export function planHistory(calendar: CalendarState, direction: Direction) {
+  const undoing = direction === "undo";
+  const stack = undoing ? calendar.patternUndo : calendar.patternRedo;
+  if (!stack) return null;
+  const plan = undoing ? planUndo(calendar.shifts, stack) : planRedo(calendar.shifts, stack);
+  const [next, ...earlier] = stack.earlier ?? [];
+  const rest = next && earlier.length ? { ...next, earlier } : next;
+  const dates = new Set(plan.dates);
+  let opposite = undoing ? calendar.patternRedo : calendar.patternUndo;
+  // Skipped dates must never reappear through the opposite action.
+  if (dates.size) opposite = pushStep(opposite, {
+    mode: stack.mode,
+    applied: stack.applied.filter(([date]) => dates.has(date)),
+    previous: stack.previous.filter(s => dates.has(s.date))
   });
-  return { ...plan, state };
+  const state = fitHistory({
+    shifts: dates.size ? plan.shifts : calendar.shifts,
+    patternUndo: undoing ? rest : opposite,
+    patternRedo: undoing ? opposite : rest
+  });
+  return { ...plan, state, mode: stack.mode, remaining: stack.earlier?.length ?? 0 };
 }
 
 export function applyPattern(current: DutyShift[], additions: DutyShift[], mode: PatternUndo["mode"]) {
@@ -84,6 +111,38 @@ export function applyPattern(current: DutyShift[], additions: DutyShift[], mode:
 
 export function planPaste(current: DutyShift[], start: string, end: string) {
   return applyPattern(current, generateShiftPattern(start, end), "paste");
+}
+
+// A restart can replace a roster, but only if it is still exactly as Undo left it.
+function sameShift(a: DutyShift, b: DutyShift) {
+  return a.id === b.id && a.date === b.date && a.type === b.type && a.source === b.source &&
+    a.cycleIndex === b.cycleIndex && a.startTime === b.startTime && a.endTime === b.endTime &&
+    a.hours === b.hours && a.nightEligible === b.nightEligible && a.notes === b.notes;
+}
+
+function planRedo(current: DutyShift[], step: PatternUndo) {
+  const byDate = groupByDate(current);
+  const byId = new Map(current.map(s => [s.id, s]));
+  const before = groupByDate(step.previous);
+  const additions: DutyShift[] = [];
+  for (const [date, id, phase] of step.applied) {
+    const rows = byDate.get(date) ?? [];
+    if (step.mode !== "paste" && rows.length) continue;
+    const originals = before.get(date) ?? [];
+    const roster = rows.filter(s => isRosterShiftType(s.type));
+    if (originals.length !== roster.length ||
+        !originals.every(s => roster.some(row => sameShift(row,s)))) continue;
+    const collision = byId.get(id);
+    if (collision && !roster.includes(collision)) continue;
+    const type = typeof phase === "number" ? SHIFT_PATTERN_CYCLE[phase] : phase;
+    additions.push({
+      date, id, type, source:"pattern", cycleIndex: typeof phase === "number" ? phase : undefined,
+      ...getRosterTimes(type), hours:0, nightEligible:type === "night", notes:""
+    });
+  }
+  const { shifts, patternUndo } = applyPattern(current, additions, step.mode);
+  const dates = patternUndo.applied.map(([date]) => date);
+  return { shifts, dates, restored:patternUndo.previous.length, skipped:step.applied.length - dates.length };
 }
 
 export function planUndo(current: DutyShift[], undo: PatternUndo) {

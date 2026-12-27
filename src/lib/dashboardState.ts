@@ -172,6 +172,7 @@ export function normalizeDashboardState(
     version: 1,
     shifts: candidate.shifts.map(normalizeShift).filter((shift): shift is DutyShift => !!shift),
     patternUndo: normalizeHistory(candidate.patternUndo),
+    patternRedo: normalizeHistory(candidate.patternRedo),
     salary: normalizeSalary(candidate.salary),
     theme: isTheme(candidate.theme) ? candidate.theme : fallbackTheme
   };

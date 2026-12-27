@@ -7,7 +7,7 @@ import type { DashboardEnv, PreparedStatement } from "../functions/_shared";
 import { createStoredSession } from "../functions/_shared";
 import { onRequestGet as loadState, onRequestPut as storeState } from "../functions/api/state";
 import { createDefaultDashboardState, normalizeDashboardState } from "../src/lib/dashboardState";
-import { planPaste, recordPattern, undoLatest } from "../src/lib/patternUndo";
+import { planHistory, planPaste, recordPattern } from "../src/lib/patternUndo";
 
 // Exercise the actual D1 SQL, including RETURNING and conditional writes, in memory.
 let db: DatabaseSync;
@@ -39,14 +39,14 @@ it("saves undo with its roster, rejects stale or other-account tabs and restores
   const twice = recordPattern(loaded,planPaste(loaded.shifts,"2027-01-02","2027-01-05"));
   expect((await request(rev,{...original,...twice})).status).toBe(200);
   expect((await request(rev,update)).status).toBe(409);
-  for (const expected of [update,original]) {
+  for (const [direction,expected] of [["undo",update],["undo",original],["redo",update],["redo",twice]] as const) {
     const saved = await request("");
     const state = normalizeDashboardState(await saved.json(),"dark")!;
-    const {state: next} = undoLatest(state.shifts,state.patternUndo!);
+    const {state: next} = planHistory(state,direction)!;
     expect(next.shifts).toEqual(expected.shifts);
     expect((await request(saved.headers.get("X-Dashboard-Revision")!,{...original,...next})).status).toBe(200);
   }
-  expect(await (await request("")).json()).toEqual(original);
+  expect(await (await request("")).json()).toEqual({...original,...twice});
 });
 
 beforeEach(() => {

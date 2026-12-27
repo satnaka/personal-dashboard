@@ -13,7 +13,9 @@
 .day-cell:nth-child(7n) { border-right:none }
 .day-cell:nth-last-child(-n+7) { border-bottom:none }
 .day-cell.outside { background:var(--side) }
-.month-weeks { user-select:none; -webkit-user-select:none }
+.month-weeks { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+.month-weeks button { -webkit-touch-callout:none }
+.month[data-selecting] .month-weeks { touch-action:none }
 .month[data-copying] .day-cell button { cursor:crosshair }
 .month[data-copying] .cell-add svg { display:none }
 .day-cell[data-selected] { background:color-mix(in srgb,var(--text) 10%,var(--bg)) }

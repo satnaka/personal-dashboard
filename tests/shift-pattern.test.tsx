@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { DutyDashboard } from "../src/components/DutyDashboard";
 import { ShiftPatternModal } from "../src/components/ShiftPatternModal";
 import { createDefaultDashboardState } from "../src/lib/dashboardState";
@@ -126,10 +126,94 @@ it("drags once, previews three 24-day cycles and undoes them newest first withou
   }
   expect(screen.queryByText("Undo")).toBeNull();
   expect(cell(/2027-01-04 AL/)).toBeInTheDocument();
+  for (const next of ["Jan 25", "Feb 18", "Mar 14"]) {
+    fireEvent.click(screen.getByText("Redo"));
+    fireEvent.click(screen.getByText("Redo pattern"));
+    expect(screen.getByText("Next: " + next + ", 2027")).toBeInTheDocument();
+  }
+  expect(screen.queryByText("Redo")).toBeNull();
+  expect(cell(/2027-02-18 N/)).toBeInTheDocument();
+  for (let i=0;i<3;i++) {
+    fireEvent.click(screen.getByText("Undo"));
+    fireEvent.click(screen.getByText("Undo pattern"));
+  }
   fireEvent.click(cell(/Add duty on Friday, January 1, 2027/));
   expect(cell(/2027-01-01 N/)).toBeInTheDocument();
+  expect(screen.queryByText("Redo")).toBeNull();
   fireEvent.keyDown(window,{key:"Escape"});
   expect(screen.queryByText("Done")).toBeNull();
+}, 30000);
+
+it("holds and drags across dates on touch, previews before pasting and redoes from Shift pattern", () => {
+  renderCalendar();
+  vi.useFakeTimers();
+  const start = screen.getByLabelText(/2026-12-08 N/);
+  const end = screen.getByLabelText(/2026-12-31 OFF/);
+  const hit = vi.fn(() => end);
+  Object.defineProperty(document,"elementFromPoint",{configurable:true,value:hit});
+  const begin = () => fireEvent.touchStart(start,{ touches:[{ clientX:65,clientY:180 }] });
+  const drag = () => fireEvent.touchMove(start,{ cancelable:true,touches:[{ clientX:185,clientY:530 }] });
+  try {
+    begin();
+    expect(drag()).toBe(true); // A quick swipe scrolls, even if the finger stays down.
+    vi.advanceTimersByTime(400);
+    fireEvent.touchEnd(start);
+    expect(screen.queryByText("Multi-paste")).toBeNull();
+    begin();
+    act(() => vi.advanceTimersByTime(400));
+    expect(drag()).toBe(false);
+    expect(document.querySelectorAll("[data-selected]")).toHaveLength(24);
+    fireEvent.touchEnd(start);
+    expect(screen.getByText(/24 days copied/)).toBeInTheDocument();
+  } finally {
+    Reflect.deleteProperty(document,"elementFromPoint");
+    vi.useRealTimers();
+  }
+  const jan = screen.getByLabelText(/Add duty on Friday, January 1, 2027/);
+  fireEvent.pointerDown(jan,{pointerType:"touch"});
+  fireEvent.click(jan,{detail:1});
+  expect(screen.queryByLabelText(/2027-01-01 N/)).toBeNull();
+  fireEvent.click(screen.getByText("Paste"));
+  fireEvent.click(screen.getByText("Undo"));
+  fireEvent.click(screen.getByText("Undo pattern"));
+  fireEvent.click(screen.getByText("Done"));
+  fireEvent.click(screen.getByLabelText("Dismiss pattern notice"));
+  fireEvent.click(screen.getByLabelText("Shift pattern"));
+  fireEvent.click(screen.getByText("Redo pattern"));
+  fireEvent.click(screen.getByText("Redo pattern"));
+  expect(screen.getByLabelText(/2027-01-01 N/)).toBeInTheDocument();
+  expect(screen.getByLabelText(/2027-01-04 AL/)).toBeInTheDocument();
+  expect(screen.getByText("Pattern redone")).toBeInTheDocument();
+}, 30000);
+
+it("drags immediately in Copy dates, auto-scrolls near the edge and cancels an interrupted touch", () => {
+  renderCalendar();
+  fireEvent.click(screen.getByLabelText("Shift pattern"));
+  fireEvent.click(screen.getByText("Copy dates"));
+  const first = screen.getByLabelText(/2026-12-24 E/);
+  const last = screen.getByLabelText(/2026-12-31 OFF/);
+  const view = screen.getByLabelText("Month view");
+  vi.spyOn(view,"getBoundingClientRect").mockReturnValue({bottom:600} as DOMRect);
+  const hit = vi.fn(() => last);
+  Object.defineProperty(document,"elementFromPoint",{configurable:true,value:hit});
+  const drag = () => {
+    fireEvent.touchStart(first,{touches:[{clientX:120,clientY:450}]});
+    fireEvent.touchMove(first,{cancelable:true,touches:[{clientX:120,clientY:590}]});
+  };
+  try {
+    drag();
+    expect(view.scrollTop).toBeGreaterThan(0);
+    expect(document.querySelectorAll("[data-selected]")).toHaveLength(8);
+    fireEvent.touchCancel(first);
+    expect(document.querySelectorAll("[data-selected]")).toHaveLength(0);
+    expect(screen.queryByText("Multi-paste")).toBeNull();
+    drag();
+    fireEvent.touchEnd(first);
+    expect(screen.getByText(/8 days copied/)).toBeInTheDocument();
+  } finally {
+    Reflect.deleteProperty(document,"elementFromPoint");
+    vi.restoreAllMocks();
+  }
 }, 30000);
 
 it("previews a touch target until confirmed, cancels safely, and leaves the clipboard active across months", () => {

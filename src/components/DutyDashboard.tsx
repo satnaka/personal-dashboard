@@ -19,7 +19,7 @@ import { Month, Agenda, TimeGrid } from "./CalendarViews";
 import { ShiftSky } from "./ShiftSky";
 import { ShiftModal } from "./ShiftModal";
 import { ShiftPatternModal } from "./ShiftPatternModal";
-import { PatternUndoDialog } from "./PatternUndoDialog";
+import { PatternHistoryDialog } from "./PatternHistoryDialog";
 import { useDateCopy } from "./useDateCopy";
 import { applyPattern, fitHistory, planPaste, recordPattern, sorted, type CalendarState } from "../lib/patternUndo";
 import { PaySummary } from "./PaySummary";
@@ -41,7 +41,7 @@ interface DutyDashboardProps {
   setSalary: Dispatch<SetStateAction<SalarySettings>>;
 }
 
-type Overlay = { kind: "pattern" | "pay" | "menu" | "undo" }
+type Overlay = { kind: "pattern" | "pay" | "menu" | "undo" | "redo" }
   | { kind: "salary"; workMonth?: string }
   | { kind: "shift"; date: string; hour?: number; shift?: DutyShift };
 
@@ -51,7 +51,7 @@ const mobileQuery = "(max-width: 899px)";
 export function DutyDashboard({
   user, theme, onThemeChange, onLogout, calendar, setCalendar, salary, setSalary, saveError
 }: DutyDashboardProps) {
-  const { shifts, patternUndo } = calendar;
+  const { shifts, patternUndo, patternRedo } = calendar;
   const [notice, setNotice] = useState("");
   const copy = useDateCopy(shifts, apply);
   const [now, setNow] = useState(() => new Date());
@@ -234,6 +234,10 @@ export function DutyDashboard({
   const viewProps = { selected, now, schedule, onDay, onNew, onEdit, spending };
   const visibilityLabel = (book.visible ? "Hide" : "Show") + " expenses on calendar";
   const filtering = !!term || visible.length < allTypes.length;
+  const historyButtons = <>
+    {patternUndo && <button onClick={() => setOverlay({kind:"undo"})}>Undo</button>}
+    {patternRedo && <button onClick={() => setOverlay({kind:"redo"})}>Redo</button>}
+  </>;
   return (
     <div className={collapsed ? "workspace collapsed" : "workspace"}>
       {overlay?.kind === "menu" ? (
@@ -285,12 +289,12 @@ export function DutyDashboard({
             Next: {dateLabel(parseDateKey(copy.next), { month:"short", day:"numeric", year:"numeric" })}
           </button>}
           {copy.confirm && <button className="copy-confirm" onClick={copy.confirm}>Paste</button>}
-          {copy.pasting && patternUndo && <button onClick={() => setOverlay({kind:"undo"})}>Undo</button>}
+          {copy.pasting && historyButtons}
           <button onClick={copy.cancel}>{copy.pasting ? "Done" : "Cancel"}</button>
         </div>}
         {(!copy.active || copy.dragging) && !saveError && notice && <div className="active-filter pattern-notice" role="status">
           <span>{notice}</span>
-          {patternUndo && <button onClick={() => setOverlay({kind:"undo"})}>Undo</button>}
+          {historyButtons}
           <button aria-label="Dismiss pattern notice" onClick={() => setNotice("")}><X size={15} /></button>
         </div>}
         {filtering && (
@@ -332,13 +336,16 @@ export function DutyDashboard({
       {overlay?.kind === "pattern" && <ShiftPatternModal shifts={shifts} selected={selected}
         onCopyDates={() => { close(); reset(); setView("Month"); copy.start(); }}
         onUndo={patternUndo ? () => setOverlay({kind:"undo"}) : undefined}
+        onRedo={patternRedo ? () => setOverlay({kind:"redo"}) : undefined}
         onClose={close} onPaste={(start,end) => apply(planPaste(shifts,start,end))}
         onContinue={entries => apply(applyPattern(shifts,entries,"continue"))} />}
-      {overlay?.kind === "undo" && patternUndo && <PatternUndoDialog shifts={shifts} undo={patternUndo}
+      {(overlay?.kind === "undo" || overlay?.kind === "redo") &&
+        <PatternHistoryDialog calendar={calendar} direction={overlay.kind}
         onClose={close} onConfirm={(next, date) => {
           setCalendar(next);
-          copy.afterUndo();
-          setNotice(date ? "Pattern undone" : "Step skipped");
+          const undo = overlay.kind === "undo";
+          copy.afterHistory(undo, !!date);
+          setNotice(!date ? "Step skipped" : undo ? "Pattern undone" : "Pattern redone");
           showPattern(date);
         }} />}
       {overlay?.kind === "shift" && <ShiftModal date={overlay.date} hour={overlay.hour}

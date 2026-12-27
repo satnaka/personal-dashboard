@@ -11,7 +11,7 @@ export function rangeLabel(first: string, last: string) {
 }
 
 type Pick = { step: "start" } | { step: "end"; first: string }
-  | { step: "paste"; copy: DateCopy; starts: string[]; next: string };
+  | { step: "paste"; copy: DateCopy; starts: string[]; undone: string[]; next: string };
 
 export function useDateCopy(shifts: DutyShift[], apply: (result: ReturnType<typeof applyPattern>, message: string) => void) {
   const [pick, setPick] = useState<Pick | null>(null);
@@ -59,7 +59,7 @@ export function useDateCopy(shifts: DutyShift[], apply: (result: ReturnType<type
       setPick({step:"start"});
       return;
     }
-    setPick({ step:"paste", copy:range, starts:[], next:"" });
+    setPick({ step:"paste", copy:range, starts:[], undone:[], next:"" });
   }
 
   function select(date: string, previewOnly = false) {
@@ -74,14 +74,19 @@ export function useDateCopy(shifts: DutyShift[], apply: (result: ReturnType<type
     if (!fitsCalendar(result)) return setError("Not enough calendar space. Copy a shorter range.");
     // Advance by the complete span, even if the first or last slot was skipped.
     const next = toDateKey(addDays(parseDateKey(end), 1));
-    setPick({ ...pick, starts:[...pick.starts,date], next:next.length === 10 ? next : "" });
+    setPick({ ...pick, starts:[...pick.starts,date], undone:[], next:next.length === 10 ? next : "" });
     apply(result, entries.length + " pasted · " + rangeLabel(date,end) + (kept ? " · " + kept + " kept" : ""));
   }
 
-  function afterUndo() {
+  function afterHistory(undo: boolean, changed: boolean) {
     clearPreview();
     if (pick?.step !== "paste") return;
-    setPick({ ...pick, starts:pick.starts.slice(0,-1), next:pick.starts[pick.starts.length - 1] ?? "" });
+    const starts = [...pick.starts], undone = [...pick.undone];
+    const date = (undo ? starts : undone).pop();
+    if (!date) return;
+    if (changed) (undo ? undone : starts).push(date);
+    const next = undo || !changed ? date : toDateKey(addDays(parseDateKey(date), pick.copy.slots.length));
+    setPick({ ...pick, starts, undone, next:next.length === 10 ? next : "" });
   }
 
   const pasting = pick?.step === "paste";
@@ -98,9 +103,10 @@ export function useDateCopy(shifts: DutyShift[], apply: (result: ReturnType<type
     : pick?.step === "end" ? rangeLabel(source![0],source![1]) + " · Select end date"
     : "Drag across dates or select the first day";
 
-  function cell(date: string) {
+  function cell(date: string, selection = source) {
     return {
-      "data-selected": source && date >= source[0] && date <= source[1] ? "" : undefined,
+      "data-date": date,
+      "data-selected": selection && date >= selection[0] && date <= selection[1] ? "" : undefined,
       "data-destination": targets.has(date) ? "" : undefined,
       "data-next": date === next ? "" : undefined,
       onFocus(event: React.FocusEvent) {
@@ -148,7 +154,7 @@ export function useDateCopy(shifts: DutyShift[], apply: (result: ReturnType<type
 
   return {
     active: !!pick, dragging: !!drag.current, pasting, cell, prompt: error || prompt, cancel,
-    next, afterUndo, clearPreview, targets,
+    next, afterHistory, clearPreview, targets, copyRange:copy,
     confirm: touchTarget && preview?.entries.length ? () => select(touchTarget) : undefined,
     showResult: pasting && !error && !preview && !!next,
     start() { cancel(); setPick({step:"start"}); },
