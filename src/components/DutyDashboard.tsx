@@ -15,6 +15,7 @@ import {
 import type { CloudUser } from "../lib/cloudStorage";
 import type { Theme } from "../lib/dashboardState";
 import { Brand, Dialog, MiniCalendar } from "./CalendarParts";
+import { AdminPanel } from "./AdminPanel";
 import { Month, Agenda, TimeGrid } from "./CalendarViews";
 import { ShiftSky } from "./ShiftSky";
 import { ShiftModal } from "./ShiftModal";
@@ -41,7 +42,7 @@ interface DutyDashboardProps {
   setSalary: Dispatch<SetStateAction<SalarySettings>>;
 }
 
-type Overlay = { kind: "pattern" | "pay" | "menu" | "undo" | "redo" }
+type Overlay = { kind: "pattern" | "pay" | "menu" | "undo" | "redo" | "admin" }
   | { kind: "salary"; workMonth?: string }
   | { kind: "shift"; date: string; hour?: number; shift?: DutyShift };
 
@@ -195,6 +196,10 @@ export function DutyDashboard({
           ))}
         </section>
       </div>
+      {user.canManageUsers && <button className="admin-link" aria-haspopup="dialog"
+        onClick={() => setOverlay({kind: "admin"})}>
+        Admin panel <ChevronRight size={16} aria-hidden="true" />
+      </button>}
       <footer className="account">
         <span className="initials">{user.displayName.trim().split(/\s+/).slice(0, 2).map(s => s[0]).join("")}</span>
         <div><strong>{user.displayName}</strong><small>@{user.username}</small></div>
@@ -331,6 +336,7 @@ export function DutyDashboard({
             aria-label="Pay summary"><Wallet size={16} /><span>Pay summary</span></button>
         </footer>
       </main>
+      {user.canManageUsers && overlay?.kind === "admin" && <AdminPanel onClose={close} />}
       {payDialog}
       {receipt}
       {overlay?.kind === "pattern" && <ShiftPatternModal shifts={shifts} selected={selected}

@@ -301,8 +301,29 @@ to Appwrite does not grant access to dashboard data.
    to retire legacy login and registration on older Pages URLs connected
    to the same D1. On initial cutover **do not apply both steps together**.
    Rolling back to password auth also requires reversing those three renames.
-4. For changes to the approved list, update the Pages secret and redeploy.
-   Revoke active sessions for a removed user in `otp_sessions` as well.
+4. Apply `0004_expenses.sql` and `0005_user_access.sql` before the admin
+   release. Migration 0005 adds a nullable, case-insensitive unique login
+   email; it does not change existing users, sessions, or saved records.
+   Leave the original production secret in place for legacy accounts.
+
+### Add a user
+
+Sign in as the dashboard owner (`wmanwar`). From the calendar sidebar
+(menu on mobile) open **Admin panel**, enter **Name** and **Email**, then
+select **Add user**. No redeploy, Appwrite console or password is needed.
+The member requests their own code from the normal login screen. Creating
+an account does not send an invitation or a code.
+
+The owner-only `/api/admin/users` endpoint lists approved accounts with
+masked emails (GET, zero-based `page`, 20 per page). POST accepts only
+`{name,email}` as same-origin JSON. The server generates a separate username
+and inserts a regular user in D1. Duplicate emails return 409, including
+addresses reserved by the legacy secret. Names do not link accounts.
+The panel cannot change roles, view another user's dashboard, or remove users.
+
+For a code rollback retain the additive schema and roll back Pages only.
+Pre-panel builds can still use the original accounts but cannot issue codes
+for D1-only users until this release is restored.
 
 The dashboard accepts a code for up to ten minutes, with a 60-second resend
 cooldown and five verification attempts. D1 stores an Appwrite token ID, not

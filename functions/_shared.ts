@@ -1,3 +1,5 @@
+import { ownerUsername } from "./_accounts";
+
 export interface PreparedStatement {
   bind(...values: Array<string | number | null>): PreparedStatement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
@@ -179,7 +181,8 @@ export async function consumeAuthAttempt(
 export function publicUser(user: Pick<AuthenticatedUser, "username" | "displayName">) {
   return {
     username: user.username,
-    displayName: user.displayName
+    displayName: user.displayName,
+    ...(user.username === ownerUsername ? { canManageUsers: true } : {})
   };
 }
 

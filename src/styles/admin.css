@@ -1,0 +1,31 @@
+.admin-link {
+  display:flex; align-items:center; justify-content:space-between; flex:none;
+  margin:6px 10px; padding:0 11px; min-height:44px; font-weight:500; font-size:13px;
+  border-radius:10px; text-align:left;
+}
+.admin-link svg { color:var(--muted) }
+.admin-link:hover { background:var(--hover) }
+.user-admin {
+  padding:22px clamp(18px,5vw,24px) max(24px,env(safe-area-inset-bottom));
+  overflow-wrap:anywhere;
+}
+.user-admin form { display:grid; gap:16px }
+.user-admin h3 { margin:0; font-size:16px; letter-spacing:-.025em }
+.user-admin p { margin:5px 0 0; font-size:13px; color:var(--muted) }
+.user-admin .primary-button { min-height:44px; transition:transform .16s }
+.user-admin button:active:not(:disabled) { transform:scale(.98) }
+.user-admin input:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.user-admin input[aria-invalid=true] { border-color:var(--danger) }
+.user-admin [role=alert] { color:var(--danger); font-size:13px }
+.user-admin div[role=alert] { display:grid; justify-items:start; gap:10px; padding-top:10px }
+.user-admin form p { margin:-7px 0 0 }
+.user-admin form [role=status] { color:#13734e; font-weight:500 }
+[data-theme=dark] .user-admin form [role=status] { color:#73d8ac }
+.user-admin section { border-top:1px solid var(--line); margin-top:24px; padding-top:20px }
+.user-admin ul { padding:0; margin:6px 0 0; list-style:none }
+.user-admin li,.user-admin nav { display:flex; gap:12px; align-items:center; padding-block:12px }
+.user-admin li + li { border-top:1px solid var(--line) }
+.user-admin .initials { flex:none }
+.user-admin li > div { display:grid; flex:1; min-width:0; gap:2px }
+.user-admin small { color:var(--muted); font-size:12px }
+.user-admin nav { justify-content:space-between }

@@ -3,6 +3,7 @@ import type { DashboardState } from "./dashboardState";
 export interface CloudUser {
   username: string;
   displayName: string;
+  canManageUsers?: boolean;
 }
 
 export interface CloudAuthRequest {

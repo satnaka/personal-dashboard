@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { onRequestGet, onRequestPost, onRequestDelete } from "../functions/api/auth";
 import type { DashboardEnv, PreparedStatement } from "../functions/_shared";
 import { createStoredSession } from "../functions/_shared";
+import { onRequest as manageUsers } from "../functions/api/admin/users";
 import { onRequestGet as loadState, onRequestPut as storeState } from "../functions/api/state";
 import { createDefaultDashboardState, normalizeDashboardState } from "../src/lib/dashboardState";
 import { planHistory, planPaste, recordPattern } from "../src/lib/patternUndo";
@@ -55,6 +56,7 @@ beforeEach(() => {
     db.exec(readFileSync("migrations/" + migration + ".sql", "utf8"));
   }
   db.exec("INSERT INTO users VALUES (1, 'member', 'RD', '', '', '2026'), (2, 'other', 'RD', '', '', '2026')");
+  db.exec(readFileSync("migrations/0005_user_access.sql", "utf8"));
   env = {
     DB: {
       prepare(query) {
@@ -66,6 +68,7 @@ beforeEach(() => {
             return this;
           },
           async first<T>() { return (statement.get(args) ?? null) as T | null; },
+          async all<T>() { return { results: statement.all(args) as T[] }; },
           async run() { return statement.run(args); }
         } as PreparedStatement;
       }
@@ -123,6 +126,102 @@ async function post(body: object) {
 
 const send = (email = mail) => post({mode:"send", email});
 const verify = (code: string, email = mail) => post({mode:"verify", email, code});
+
+describe("owner-managed access", () => {
+  const input = { name: " نور علي ", email: "  Noor.Ali+test@Example.ORG " };
+  const email = "noor.ali+test@example.org";
+  let owner: string;
+
+  function admin(cookie: string, data?: unknown, origin = "https://example.com", params = "") {
+    return manageUsers({ env, waitUntil() {},
+      request: new Request("https://example.com/api/admin/users" + params, {
+        method: data === undefined ? "GET" : "POST",
+        headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json", "X-Dashboard-User": "wmanwar" },
+        body: JSON.stringify(data)
+      })
+    });
+  }
+
+  beforeEach(async () => {
+    db.exec(readFileSync("migrations/0003_retire_password_access.sql", "utf8"));
+    db.exec("INSERT INTO users (id,username,display_name,retired_password_salt,retired_password_hash,created_at) " +
+      "VALUES (3,'wmanwar','Owner','!','!','2026'), (4,'retired','Inactive','!','!','2026')");
+    env.OTP_ACCOUNTS = JSON.stringify({...JSON.parse(env.OTP_ACCOUNTS!), "owner@example.org": "wmanwar"});
+    owner = "personal_dashboard_session=" + await createStoredSession(env, 3);
+  });
+
+  it("requires a live owner session to read or create and rejects cross-site writes", async () => {
+    const member = "personal_dashboard_session=" + await createStoredSession(env, 1);
+    for (const data of [undefined, input]) {
+      expect((await admin("", data)).status).toBe(401);
+      expect((await admin(member, data)).status).toBe(403);
+    }
+    expect((await admin(owner, input, "https://other.example.com")).status).toBe(403);
+    expect((await admin(owner, input, "")).status).toBe(403);
+    db.exec("UPDATE otp_sessions SET expires_at = 0");
+    expect((await admin(owner, input)).status).toBe(401);
+    expect(db.prepare("SELECT count(*) n FROM users").get()?.n).toBe(4);
+  });
+
+  it("adds a new isolated user who can sign in by OTP immediately with no secret update", async () => {
+    const original = env.OTP_ACCOUNTS;
+    const response = await admin(owner, input);
+    expect(response.status).toBe(201);
+    expect(messages).toHaveLength(0);
+    expect(env.OTP_ACCOUNTS).toBe(original);
+    const newAccount = db.prepare("SELECT id, username, display_name FROM users WHERE login_email = ?").get(email)!;
+    expect(newAccount.username).toMatch(/^user_[a-f0-9]+$/);
+    expect(newAccount.display_name).toBe("نور علي");
+    expect((await send(input.email)).status).toBe(202);
+    expect(messages).toEqual([{email, userId: "unique()"}]);
+    providerUser.email = email;
+    const login = await verify(otp(), input.email);
+    expect(login.status).toBe(200);
+    expect((await login.json()).user).toEqual({username:newAccount.username, displayName:"نور علي"});
+    const cookie = login.headers.get("Set-Cookie")!;
+    expect((await admin(cookie, input)).status).toBe(403);
+    db.exec("INSERT INTO dashboard_state VALUES (3,'owner-state','2026')");
+    const state = await loadState({env, waitUntil(){}, request: new Request("https://example.com/api/state",
+      {headers:{ Cookie:cookie }})});
+    expect(state.status).toBe(204);
+    const users = await admin(owner);
+    expect(users.headers.get("Cache-Control")).toBe("no-store");
+    const page = await users.json();
+    expect(page.users).toHaveLength(4);
+    expect(page.users[0]).toEqual({name:"نور علي",maskedEmail:"n•••t@example.org",owner:false});
+    expect(JSON.stringify(page)).not.toMatch(/Inactive|login_email|retired_password|member@|owner@|noor.ali|wmanwar/);
+  });
+
+  it("protects legacy and newly added emails, including concurrent duplicates", async () => {
+    expect((await admin(owner, {...input,email:"  OWNER@EXAMPLE.ORG "})).status).toBe(409);
+    expect((await admin(owner, {...input,email:" MEMBER@example.com "})).status).toBe(409);
+    const pair = await Promise.all([admin(owner, input), admin(owner, {...input,email})]);
+    expect(pair.map(r => r.status).sort()).toEqual([201,409]);
+    expect((await admin(owner, {...input,email:"separate@example.org"})).status).toBe(201);
+    expect(db.prepare("SELECT COUNT(*) n FROM users").get()?.n).toBe(6);
+    expect(() => db.exec("UPDATE users SET login_email='new@example.org' WHERE id=3")).toThrow();
+    expect((await send()).status).toBe(202);
+    expect((await verify(otp())).status).toBe(200);
+    const session = await onRequestGet({env, waitUntil(){}, request:new Request("https://example.com/api/auth",
+      {headers:{Cookie:owner}})});
+    expect((await session.json()).user.canManageUsers).toBe(true);
+  });
+
+  it("rejects invalid or privileged fields, limits creation and fails closed on invalid config", async () => {
+    for (const invalid of [{name:" "},{name:"A".repeat(81)},{name:123},{email:"a..b@foo.com"},
+      {email:"u@foo"},{email:"a@b..com"},{email:["x@example.com"]}]) {
+      expect((await admin(owner,{...input,...invalid})).status).toBe(422);
+    }
+    for (const extra of [{username:"wmanwar"},{role:"owner"},{id:3},{canManageUsers:true}]) {
+      expect((await admin(owner,{...input,...extra})).status).toBe(400);
+    }
+    for (let i=0;i<10;i++) expect((await admin(owner,{...input,email:mail})).status).toBe(409);
+    expect((await admin(owner,input)).status).toBe(429);
+    env.OTP_ACCOUNTS = "{}";
+    expect((await admin(owner,input)).status).toBe(503);
+    expect(db.prepare("SELECT count(*) n FROM users").get()?.n).toBe(4);
+  });
+});
 
 describe("registered email sign-in", () => {
   it("uses Workers-compatible manual redirects for every Appwrite request", async () => {

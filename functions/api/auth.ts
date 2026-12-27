@@ -5,39 +5,13 @@ import {
 } from "../_shared";
 
 import { sendEmailCode, verifyEmailCode } from "../_appwrite";
+import { emailPattern, lookup, settings, type Settings } from "../_accounts";
+import { normalizeEmail } from "../../src/lib/userAccess";
 
 const lifetime = 10 * 60_000;
 const resendDelay = 60_000;
-const emailPattern = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 const unavailable = () => jsonResponse({ error: "Email sign-in is not configured yet." }, 503);
 const invalid = () => jsonResponse({ error: "Invalid or expired code. Try the latest code or request a new one." }, 401);
-
-function settings(env: DashboardEnv) {
-  const { OTP_ACCOUNTS } = env;
-  if (!OTP_ACCOUNTS) return null;
-  try {
-    const accounts = new Map<string, string>();
-    for (const [email, username] of Object.entries(JSON.parse(OTP_ACCOUNTS))) {
-      const key = email.trim().toLowerCase();
-      if (accounts.has(key) || !emailPattern.test(key) || typeof username !== "string" || !username) return null;
-      accounts.set(key, username);
-    }
-    if (accounts.size === 0) return null;
-    return accounts;
-  } catch {
-    return null;
-  }
-}
-
-type Settings = NonNullable<ReturnType<typeof settings>>;
-interface Account { id: number; username: string; display_name: string }
-
-async function lookup(env: DashboardEnv, config: Settings, email: string) {
-  const username = config.get(email);
-  if (!username) return null;
-  return env.DB.prepare("SELECT id, username, display_name FROM users WHERE username = ?1")
-    .bind(username).first<Account>();
-}
 
 async function issue(env: DashboardEnv, config: Settings, email: string) {
   const user = await lookup(env, config, email);
@@ -76,7 +50,7 @@ export async function onRequestPost(context: FunctionContext) {
     return jsonResponse({ error: "Invalid request" }, 400);
   }
   const body = await request.json().catch(() => null) as {mode?: unknown; email?: unknown; code?: unknown} | null;
-  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const email = typeof body?.email === "string" ? normalizeEmail(body.email) : "";
   if ((body?.mode !== "send" && body?.mode !== "verify") || email.length > 254 || !emailPattern.test(email)) {
     return jsonResponse({ error: "Enter a valid registered email." }, 400);
   }
