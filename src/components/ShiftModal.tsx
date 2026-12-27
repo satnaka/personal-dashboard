@@ -72,6 +72,7 @@ export function ShiftModal({
 
     onSave({
       id: shift?.id ?? createShiftId(),
+      cycleIndex: shift?.date === shiftDate && shift.type === type ? shift.cycleIndex : undefined,
       date: shiftDate,
       type,
       startTime,

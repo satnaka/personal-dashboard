@@ -53,6 +53,37 @@ dialog.sheet:has(.sidebar-content) { margin:0 auto 0 0; width:min(86vw,345px); -
 .pattern-segment { font-size:12px; border-radius:8px; text-align:center; padding-block:10px }
 .pattern-segment span { display:block; margin-top:2px; font-size:10px }
 .pattern-modal-body p { font-size:13px; color:var(--muted) }
+.pattern-modal-body .pattern-error { color:var(--danger); margin:0 }
+.pattern-mode button { flex:1; min-height:36px; padding-inline:4px }
+.pattern-phase select {
+  font:inherit; font-weight:400; background:var(--bg); color:var(--text);
+  border:1px solid var(--stroke); box-shadow:var(--shadow); border-radius:11px;
+  padding:0 10px; width:100%; min-width:0; height:42px;
+}
+.rotation-preview header { display:flex; align-items:center; min-height:26px; margin-bottom:6px }
+.rotation-preview header strong { margin-right:auto }
+.rotation-preview .icon { font-size:22px; background:var(--side); margin-left:6px }
+.rotation-grid {
+  display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); text-align:center;
+  gap:4px; font-variant-numeric:tabular-nums;
+}
+.rotation-grid small { font-size:11px; padding-bottom:2px }
+.rotation-grid time {
+  display:grid; justify-items:center; align-content:center; height:38px;
+  font-size:11px; line-height:1.3; border-radius:7px; color:var(--subtle);
+}
+.rotation-grid time[data-type] { color:var(--ink); background:var(--tint) }
+.rotation-grid time.kept { color:var(--muted) }
+.rotation-grid time.kept b { text-decoration:underline; text-underline-offset:2px }
+.rotation-preview p { margin-top:12px }
+.rotation-preview p strong { color:var(--text) }
+@media (max-width:640px) {
+  .pattern-phase select { font-size:16px }
+  .pattern-date-grid input { padding-inline:6px }
+  .pattern-form { gap:14px }
+  .rotation-grid { gap:3px }
+  .rotation-grid time { height:35px }
+}
 .pattern-date-arrow { display:none }
 .pattern-copy-row { border-top:1px solid var(--line); padding-top:16px; font-size:13px }
 .pay { gap:24px }

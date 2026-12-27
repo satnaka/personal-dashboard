@@ -19,6 +19,7 @@ import { Month, Agenda, TimeGrid } from "./CalendarViews";
 import { ShiftSky } from "./ShiftSky";
 import { ShiftModal } from "./ShiftModal";
 import { ShiftPatternModal } from "./ShiftPatternModal";
+import { addToEmptyDates } from "../lib/shiftPattern";
 import { PaySummary } from "./PaySummary";
 import { SalaryHistory } from "./SalaryHistory";
 import { ReceiptRain } from "./ReceiptRain";
@@ -137,6 +138,14 @@ export function DutyDashboard({
     // A pattern duty may have been converted into leave or moved outside the range.
     for (const entry of pattern) if (ids.has(entry.id)) entry.id = createShiftId();
     setShifts(sorted([...keep, ...pattern]));
+    showPattern(start);
+  }
+  function continuePattern(additions: DutyShift[]) {
+    if (!additions.length) return;
+    setShifts(current => sorted(addToEmptyDates(current, additions)));
+    showPattern(additions[0].date);
+  }
+  function showPattern(start: string) {
     setSelected(parseDateKey(start));
     setView("Month");
     reset();
@@ -293,7 +302,8 @@ export function DutyDashboard({
       </main>
       {payDialog}
       {receipt}
-      {overlay?.kind === "pattern" && <ShiftPatternModal onClose={close} onPaste={paste} />}
+      {overlay?.kind === "pattern" && <ShiftPatternModal shifts={shifts} selected={selected}
+        onClose={close} onPaste={paste} onContinue={continuePattern} />}
       {overlay?.kind === "shift" && <ShiftModal date={overlay.date} hour={overlay.hour}
         shift={overlay.shift} onClose={close} onSave={onSave}
         onDelete={id => { setShifts(current => current.filter(s => s.id !== id)); close(); }} />}

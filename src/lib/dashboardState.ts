@@ -2,6 +2,7 @@ import {
   DEFAULT_PATTERN_END,
   DEFAULT_PATTERN_START,
   DEFAULT_SALARY_SETTINGS,
+  SHIFT_PATTERN_CYCLE,
   generateShiftPattern,
   getRosterTimes,
   isLeaveShiftType,
@@ -77,7 +78,9 @@ function normalizeShift(value: unknown): DutyShift | null {
         : 0,
     nightEligible: !leaveEntry && Boolean(candidate.nightEligible),
     notes: typeof candidate.notes === "string" ? candidate.notes.slice(0, 1000) : "",
-    source
+    source,
+    cycleIndex: typeof candidate.cycleIndex === "number" && SHIFT_PATTERN_CYCLE[candidate.cycleIndex] === type
+      ? candidate.cycleIndex : undefined
   };
 }
 

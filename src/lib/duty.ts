@@ -18,6 +18,7 @@ export interface DutyShift {
   nightEligible: boolean;
   notes: string;
   source?: "manual" | "pattern";
+  cycleIndex?: number;
 }
 
 export interface SalarySettings {
@@ -90,7 +91,7 @@ export const SHIFT_TYPES: ShiftTypeDefinition[] = [
   }
 ];
 
-const SHIFT_PATTERN_CYCLE: RosterShiftType[] = [
+export const SHIFT_PATTERN_CYCLE: readonly RosterShiftType[] = [
   ...Array<RosterShiftType>(6).fill("early"),
   ...Array<RosterShiftType>(2).fill("off"),
   ...Array<RosterShiftType>(6).fill("night"),
@@ -196,7 +197,7 @@ export function getRosterTimes(type: RosterShiftType) {
   return ROSTER_TIMES[type];
 }
 
-export function generateShiftPattern(startDate: string, endDate: string): DutyShift[] {
+export function generateShiftPattern(startDate: string, endDate: string, cycleOffset = 0): DutyShift[] {
   const start = parseDateKey(startDate);
   const end = parseDateKey(endDate);
 
@@ -210,10 +211,11 @@ export function generateShiftPattern(startDate: string, endDate: string): DutySh
 
   const shifts: DutyShift[] = [];
   const cursor = new Date(start);
-  let cycleIndex = 0;
+  let cycleIndex = cycleOffset;
 
   while (cursor.getTime() <= end.getTime()) {
-    const type = SHIFT_PATTERN_CYCLE[cycleIndex % SHIFT_PATTERN_CYCLE.length];
+    const position = cycleIndex % SHIFT_PATTERN_CYCLE.length;
+    const type = SHIFT_PATTERN_CYCLE[position];
     const date = toDateKey(cursor);
     const times = ROSTER_TIMES[type];
     shifts.push({
@@ -225,7 +227,8 @@ export function generateShiftPattern(startDate: string, endDate: string): DutySh
       hours: 0,
       nightEligible: type === "night",
       notes: "",
-      source: "pattern"
+      source: "pattern",
+      cycleIndex: position
     });
     cursor.setDate(cursor.getDate() + 1);
     cycleIndex += 1;

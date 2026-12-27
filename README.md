@@ -21,9 +21,19 @@ with a repeating 24-day rotation:
 2 days Off
 ```
 
-Use **Shift pattern** below the calendar to copy the rotation and paste it
-over any chosen date range. Pasting replaces roster shifts in that range while
-preserving EXT, RDOT, TOIL, SL and AL entries. Leave does not count towards pay.
+Use **Shift pattern → Continue Pattern** below the calendar to resume after
+your last scheduled shift or OFF day. Choose the end date, check the preview,
+then select **Add to calendar**. Only empty dates are filled. Existing duties,
+overtime and leave stay intact and still count as days in the rotation.
+
+Change **Start from** to fill an earlier gap. Detection uses the roster before
+that date. A partial work block may be marked as an estimate; check or change
+**Starting shift** before adding. If the history is missing or a run of OFF
+days is ambiguous, choose the position in the cycle manually.
+
+**Copy & paste** still restarts the cycle on Early and replaces roster shifts
+in the selected range, preserving EXT, RDOT, TOIL, SL and AL. Leave does not
+count towards pay.
 
 ## Overtime calculation
 
