@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DutyDashboard } from "../src/components/DutyDashboard";
-import { DEFAULT_SALARY_SETTINGS } from "../src/lib/duty";
 import { offsetMonth, type Ledger } from "../src/lib/expenses";
 import { priceUrl } from "../src/lib/market";
 
@@ -47,7 +46,7 @@ beforeEach(() => {
   }));
   render(<DutyDashboard user={{username:"demo",displayName:"Test"}} theme="light"
     onThemeChange={vi.fn()} onLogout={vi.fn()} calendar={{shifts:[]}} setCalendar={vi.fn()}
-    salary={DEFAULT_SALARY_SETTINGS} setSalary={vi.fn()} />);
+    salary={{totalSalary:12000, basicSalary:8000, currency:"SAR"}} setSalary={vi.fn()} />);
 });
 afterEach(() => {
   cleanup();

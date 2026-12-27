@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { monthLabel } from "../lib/calendar";
 import {
-  calculateOvertime, formatHours, formatMoney, HOURS_PER_MONTH, NIGHT_DIFFERENTIAL_RATE,
+  calculateOvertime, formatHours, formatMoney, hasSalary, HOURS_PER_MONTH, NIGHT_DIFFERENTIAL_RATE,
   type DutyShift, type SalarySettings
 } from "../lib/duty";
 import { Dialog } from "./CalendarParts";
@@ -23,9 +23,10 @@ interface Props {
 }
 
 export function PaySummary({ selected, salary, shifts, setSalary, onClose, book, onSalary }: Props) {
-  const [total, setTotal] = useState(String(salary.totalSalary));
-  const [basic, setBasic] = useState(String(salary.basicSalary));
+  const [total, setTotal] = useState(hasSalary(salary) ? String(salary.totalSalary) : "");
+  const [basic, setBasic] = useState(hasSalary(salary) ? String(salary.basicSalary) : "");
   const draft = { ...salary, totalSalary: Number(total), basicSalary: Number(basic) };
+  const canEstimate = total !== "" && basic !== "" && hasSalary(draft);
   const pay = calculateOvertime(shifts, draft, selected);
   const workMonth = offsetMonth(book.month, -1);
   const payment = book.payments.find(p => p.workMonth === workMonth);
@@ -57,8 +58,10 @@ export function PaySummary({ selected, salary, shifts, setSalary, onClose, book,
         </div>
         <div className="pay-total estimate">
           <span>Work month · {monthLabel(selected)}</span>
-          <strong>{roll(money(Math.round(pay.totalPayable * 100)))}</strong>
-          <small>Estimate for {periodName(offsetMonth(book.month, 1))}. Salary posts on the 25th unless changed in Salary history.</small>
+          <strong>{canEstimate ? roll(money(Math.round(pay.totalPayable * 100))) : "—"}</strong>
+          <small>{canEstimate
+            ? <>Estimate for {periodName(offsetMonth(book.month, 1))}. Salary posts on the 25th unless changed in Salary history.</>
+            : "Enter your total and basic salary to see your estimated pay."}</small>
         </div>
         <div className="form-grid">
           <label className="form-field"><span>Total salary ({roll("SAR")})</span>

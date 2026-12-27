@@ -13,7 +13,7 @@ const entry = (date: string, type: ShiftType): DutyShift => ({
 
 describe("Continue Pattern", () => {
   it("reads the end of the seeded calendar across New Year, without restarting on Early", () => {
-    const {shifts} = createDefaultDashboardState("light");
+    const shifts = generateShiftPattern("2026-08-02", "2026-12-31");
     for (const shift of shifts) delete shift.cycleIndex; // Existing accounts predate saved phases.
     const start = continuationStart(shifts, new Date(2026, 11, 3));
     expect(start).toBe("2027-01-01");

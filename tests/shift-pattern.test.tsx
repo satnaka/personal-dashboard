@@ -37,6 +37,7 @@ function renderCalendar() {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
   const demo = createDefaultDashboardState("light");
+  demo.shifts = generateShiftPattern("2026-08-02", "2026-12-31");
   demo.shifts.push({ ...demo.shifts[0], date: "2027-01-04", type: "al", id: "leave" });
   function Calendar() {
     const [calendar, setCalendar] = useState<CalendarState>({shifts: demo.shifts});
@@ -261,7 +262,7 @@ it("requires a choice for ambiguous OFF history and previews multiple months bef
 });
 
 it("blocks invalid and full ranges, and cancel does not write any duties", () => {
-  const { onContinue, onClose, onPaste } = openModal(createDefaultDashboardState("dark").shifts);
+  const { onContinue, onClose, onPaste } = openModal(generateShiftPattern("2026-08-02", "2026-12-31"));
   change("Fill calendar through", "2026-12-31");
   expect(screen.getByRole("alert")).toHaveTextContent("on or after");
   expect(button("Add to calendar")).toBeDisabled();
@@ -279,6 +280,8 @@ it("blocks invalid and full ranges, and cancel does not write any duties", () =>
 it("keeps the existing restart action separate from continuation", () => {
   const { onContinue, onPaste } = openModal([]);
   fireEvent.click(button("Restart cycle"));
+  expect(screen.getByLabelText("Paste from")).toHaveValue("2027-01-01");
+  expect(screen.getByLabelText("Fill calendar through")).toHaveValue("2027-01-31");
   change("Paste from", "2026-09-01");
   change("Fill calendar through", "2026-09-30");
   fireEvent.click(button("Paste to calendar"));

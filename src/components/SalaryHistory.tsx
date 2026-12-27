@@ -70,7 +70,7 @@ function PaymentForm({ book, month, snapshot, original, onSaved, onClose }: Paym
   const payMonth = offsetMonth(month, 1);
   const { base, night, overtime } = snapshot;
   const estimate = base + night + overtime;
-  const [amount, setAmount] = useState(decimal(original?.amount ?? estimate));
+  const [amount, setAmount] = useState(original || estimate ? decimal(original?.amount ?? estimate) : "");
   const [date, setDate] = useState(original?.date ?? payMonth + "-25");
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");

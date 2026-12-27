@@ -1,9 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { createDefaultDashboardState, normalizeDashboardState } from "./dashboardState";
+import { generateShiftPattern } from "./duty";
+import { automaticPay, payEstimate } from "./payroll";
 
 describe("cloud dashboard state", () => {
-  it("creates the requested roster with current duty times", () => {
+  it("starts a new account empty and keeps it empty on reload", () => {
     const state = createDefaultDashboardState("dark");
+    expect(state).toEqual({
+      version:1, theme:"dark", shifts:[], salary:{totalSalary:0,basicSalary:0,currency:"SAR"}
+    });
+    expect(normalizeDashboardState(JSON.parse(JSON.stringify(state)), "light")).toEqual(state);
+    expect(normalizeDashboardState({ shifts: [] }, "dark")?.salary).toEqual(state.salary);
+    expect(automaticPay(["2026-11","2026-12"],state.shifts,state.salary)).toEqual([]);
+  });
+
+  it("does not project salary for nights until the user sets their pay", () => {
+    const {salary} = createDefaultDashboardState("light");
+    const nights = generateShiftPattern("2026-11-01", "2026-11-03", 8);
+    expect(payEstimate("2026-11", nights, salary)).toEqual({base:0,night:0,overtime:0});
+    expect(automaticPay(["2026-11"], nights, salary)).toEqual([]);
+    expect(automaticPay(["2026-11"], nights, {...salary,totalSalary:5000,basicSalary:3000})[0])
+      .toMatchObject({date:"2026-12-25",base:500000,night:13500,amount:513500});
+  });
+
+  it("preserves an existing roster and its salary, even when they match the old defaults", () => {
+    const salary = { totalSalary:12000, basicSalary:8000, currency:"SAR" };
+    const shifts = generateShiftPattern("2026-08-02", "2026-12-31");
+    const state = normalizeDashboardState({version:1, theme:"dark", salary, shifts}, "light")!;
+    expect(state.salary).toEqual(salary);
+    expect(state.shifts).toHaveLength(shifts.length);
 
     expect(state.shifts.find(({ date }) => date === "2026-08-02")).toMatchObject({
       type: "early",

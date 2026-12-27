@@ -1,4 +1,4 @@
-import { calculateOvertime, parseDateKey, type DutyShift, type SalarySettings } from "./duty";
+import { calculateOvertime, hasSalary, parseDateKey, type DutyShift, type SalarySettings } from "./duty";
 import { offsetMonth, validFunding, validMonth, type SalaryPayment } from "./expenses";
 
 // This is the first *payment* month of the rollout, not the work month.
@@ -10,6 +10,7 @@ export function payrollStart(created:string) {
 }
 
 export function payEstimate(workMonth:string, shifts:DutyShift[], salary:SalarySettings) {
+  if (!hasSalary(salary)) return {base:0, night:0, overtime:0};
   const pay = calculateOvertime(shifts,salary,parseDateKey(workMonth+"-01"));
   const base = Math.round(salary.totalSalary * 100);
   const night = Math.round(pay.nightDifferential * 100);
@@ -32,6 +33,8 @@ export function pendingMonths(first:string, through:string, taken:Set<string>) {
 }
 
 export function automaticPay(months:string[], shifts:DutyShift[], salary:SalarySettings) {
+  // A night shift alone must not post a partial paycheck before salary setup.
+  if (!hasSalary(salary)) return [];
   return months.map((workMonth):SalaryPayment=>{
     const parts = payEstimate(workMonth,shifts,salary);
     return {

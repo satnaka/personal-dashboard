@@ -57,7 +57,7 @@ export function DutyDashboard({
   const copy = useDateCopy(shifts, apply);
   const [now, setNow] = useState(() => new Date());
   const [selected, setSelected] = useState(() =>
-    toDateKey(now) < DEFAULT_PATTERN_START ? parseDateKey(DEFAULT_PATTERN_START) : now
+    shifts.length && toDateKey(now) < DEFAULT_PATTERN_START ? parseDateKey(DEFAULT_PATTERN_START) : now
   );
   const [view, setView] = useState<CalendarView>("Month");
   const [query, setQuery] = useState("");

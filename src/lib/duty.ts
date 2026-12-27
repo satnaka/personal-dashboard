@@ -108,10 +108,14 @@ const ROSTER_TIMES: Record<RosterShiftType, { startTime: string; endTime: string
 };
 
 export const DEFAULT_SALARY_SETTINGS: SalarySettings = {
-  totalSalary: 12000,
-  basicSalary: 8000,
+  totalSalary: 0,
+  basicSalary: 0,
   currency: "SAR"
 };
+
+export function hasSalary(settings: SalarySettings) {
+  return settings.totalSalary > 0 || settings.basicSalary > 0;
+}
 
 export function calculateOvertime(
   shifts: DutyShift[],

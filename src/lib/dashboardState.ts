@@ -1,9 +1,6 @@
 import {
-  DEFAULT_PATTERN_END,
-  DEFAULT_PATTERN_START,
   DEFAULT_SALARY_SETTINGS,
   SHIFT_PATTERN_CYCLE,
-  generateShiftPattern,
   getRosterTimes,
   isLeaveShiftType,
   isRosterShiftType,
@@ -149,7 +146,7 @@ function normalizeSalary(value: unknown): SalarySettings {
 export function createDefaultDashboardState(theme: Theme): DashboardState {
   return {
     version: 1,
-    shifts: generateShiftPattern(DEFAULT_PATTERN_START, DEFAULT_PATTERN_END),
+    shifts: [],
     salary: { ...DEFAULT_SALARY_SETTINGS },
     theme
   };

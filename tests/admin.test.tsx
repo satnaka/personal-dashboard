@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { DutyDashboard } from "../src/components/DutyDashboard";
 import { AdminPanel } from "../src/components/AdminPanel";
 import { createDefaultDashboardState } from "../src/lib/dashboardState";
+import App from "../src/App";
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function() { this.setAttribute("open", ""); };
@@ -28,6 +29,27 @@ function dashboard(canManageUsers: boolean) {
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const type = (field: string, value: string) =>
   fireEvent.change(screen.getByLabelText(field), {target: { value }});
+
+it("saves a blank calendar on first login and leaves salary inputs empty", async () => {
+  const saved: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init: RequestInit) => {
+    if (path === "/api/auth") return Response.json({authenticated:true,user:{username:"new",displayName:"New"}});
+    if (path.startsWith("/api/expenses")) return Response.json({entries:[],visible:true,payrollStart:"2026-12"});
+    if (path === "/api/state" && init.method === "PUT") {
+      saved.push(JSON.parse(String(init.body)));
+      return Response.json({saved:true,updatedAt:"2026-12-26"});
+    }
+    return new Response(null,{status:204});
+  }));
+  render(<App initialTheme="light" legacyState={null}/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Pay summary"}));
+  expect(saved).toEqual([{version:1, theme:"light", shifts:[], salary:{totalSalary:0,basicSalary:0,currency:"SAR"}}]);
+  expect(screen.getByLabelText(/^Total salary/)).toHaveValue(null);
+  expect(screen.getByLabelText(/^Basic salary/)).toHaveValue(null);
+  fireEvent.click(await screen.findByRole("button",{name:"Salary history"}));
+  expect(screen.getByText("No salary recorded yet.")).toBeVisible();
+  expect(screen.getByLabelText(/^Amount received/)).toHaveValue("");
+}, 20000);
 
 it("shows the panel to the owner in the phone menu and adds using only name and email", async () => {
   const users = [{name:"Owner",maskedEmail:"o•••r@example.org",owner:true}];

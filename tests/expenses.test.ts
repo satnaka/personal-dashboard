@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { statements, type Ledger } from "../src/lib/expenses";
+import { createDefaultDashboardState } from "../src/lib/dashboardState";
+import { generateShiftPattern } from "../src/lib/duty";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { onRequest } from "../functions/api/expenses";
@@ -97,6 +99,21 @@ describe("authenticated expense records", () => {
     expect(await august()).toEqual([-10500,12400,0]);
     expect((await save({...rule,id:"carry:SAR:2026-03",currency:"SAR"})).status).toBe(200);
     expect(await august()).toEqual([0,12400,0]);
+  });
+  it("leaves an unconfigured account empty after payday, even with a new night shift", async () => {
+    vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-27T12:00:00Z"));
+    db.exec("UPDATE otp_sessions SET expires_at=4102444800000");
+    const state = createDefaultDashboardState("light");
+    const sync = async ():Promise<Ledger> => {
+      db.prepare("INSERT OR REPLACE INTO dashboard_state VALUES(1,?,?)").run(JSON.stringify(state),"2026-12");
+      return (await request(1,{action:"sync-payroll",offset:0},"2026-12")).json();
+    };
+    expect((await sync()).funds).toBeUndefined();
+    state.shifts = generateShiftPattern("2026-11-01","2026-11-01",8);
+    expect((await sync()).funds).toBeUndefined();
+    expect(db.prepare("SELECT COUNT(*) n FROM expense_entries").get()?.n).toBe(0);
+    state.salary = {currency:"SAR", totalSalary:5000, basicSalary:3000};
+    expect((await sync()).funds).toMatchObject([{kind:"salary",amount:504500,night:4500}]);
   });
   it("posts previous-month pay once on the 25th, catches up, and respects edits and skips",async()=>{
     const stamp = vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-24T20:59:00Z"));

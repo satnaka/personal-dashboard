@@ -9,8 +9,12 @@ without creating a second payroll entry. The design draws on the public beUI Pro
 
 ## Shift rotation
 
-The calendar is initially populated from August 2 through December 31, 2026
-with a repeating 24-day rotation:
+New accounts start with an empty calendar and no salary amounts. Enter
+your own total and basic salary in **Pay summary** to enable automatic
+salary payments. Existing schedules and payments are not reset.
+
+Use **Add duty** for individual entries or **Shift pattern** to apply this
+optional repeating 24-day rotation:
 
 ```text
 6 Early shifts (07:00–15:30)

@@ -13,7 +13,7 @@ import { fitsCalendar, planPaste } from "../lib/patternUndo";
 import {
   DEFAULT_PATTERN_END,
   DEFAULT_PATTERN_START,
-  SHIFT_PATTERN_TEXT, type DutyShift
+  SHIFT_PATTERN_TEXT, toDateKey, type DutyShift
 } from "../lib/duty";
 
 interface ShiftPatternModalProps {
@@ -75,11 +75,13 @@ export function ShiftPatternModal(props: ShiftPatternModalProps) {
 
 function PastePattern({
   shifts,
+  selected,
   onClose,
   onPaste
 }: ShiftPatternModalProps) {
-  const [startDate, setStartDate] = useState(DEFAULT_PATTERN_START);
-  const [endDate, setEndDate] = useState(DEFAULT_PATTERN_END);
+  const [startDate, setStartDate] = useState(() => shifts.length ? DEFAULT_PATTERN_START : toDateKey(selected));
+  const [endDate, setEndDate] = useState(() => shifts.length ? DEFAULT_PATTERN_END :
+    toDateKey(new Date(selected.getFullYear(), selected.getMonth() + 1, 0)));
   const [copied, setCopied] = useState(false);
 
   const [copyError, setCopyError] = useState(false);
