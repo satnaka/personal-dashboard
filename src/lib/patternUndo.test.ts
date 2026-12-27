@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { copyDates, pasteDates } from "./copyDates";
 import { createDefaultDashboardState, normalizeDashboardState } from "./dashboardState";
 import { generateShiftPattern, isLeaveShiftType, type DutyShift } from "./duty";
-import { applyPattern, planPaste, planUndo, sorted } from "./patternUndo";
+import { applyPattern, fitHistory, fitsCalendar, planPaste, planUndo, recordPattern, sorted, undoLatest, type CalendarState } from "./patternUndo";
 
 const night = generateShiftPattern("2027-01-01","2027-01-06",8);
 const duty = (date: string, type: DutyShift["type"]): DutyShift => ({
@@ -12,6 +12,43 @@ const duty = (date: string, type: DutyShift["type"]): DutyShift => ({
 });
 
 describe("copy dates and undo", () => {
+  it("undoes a year of 24-day pastes from the same copy across a reload, preserving later edits", () => {
+    const source = generateShiftPattern("2026-12-08", "2026-12-31", 8);
+    const clipboard = copyDates(source,source[0].date,source[23].date)!;
+    const leave = duty("2027-01-24","sl");
+    let calendar: CalendarState = {shifts: [...source,leave]};
+    for (let i=0;i<16;i++) {
+      const start = new Date(Date.UTC(2027,0,1+24*i)).toISOString().slice(0,10);
+      const {entries} = pasteDates(calendar.shifts,clipboard,start);
+      calendar = recordPattern(calendar,applyPattern(calendar.shifts,entries,"copy"));
+    }
+    const prior = calendar;
+    expect(recordPattern(calendar,applyPattern(calendar.shifts,[],"copy"))).toBe(prior);
+    calendar = normalizeDashboardState(JSON.parse(JSON.stringify(calendar)), "light")!;
+    expect(calendar.patternUndo?.earlier).toHaveLength(15);
+    const edit = duty("2027-01-02","late");
+    calendar.shifts = calendar.shifts.map(s=>s.date === edit.date ? edit : s);
+    for (let i=15;i>=0;i--) {
+      expect(calendar.patternUndo?.applied[0][0]).toBe(new Date(Date.UTC(2027,0,1+24*i)).toISOString().slice(0,10));
+      calendar = undoLatest(calendar.shifts, calendar.patternUndo!).state;
+    }
+    expect(calendar.patternUndo).toBeUndefined();
+    expect(calendar.shifts).toEqual([...source,edit,leave]);
+  });
+
+  it("drops only the oldest undo history when space runs low, never calendar entries", () => {
+    const large = generateShiftPattern("2027-01-01","2028-02-01").map(s=>({...s,notes:"x".repeat(1000)}));
+    const step = planPaste(large, "2027-01-01","2028-02-01").patternUndo;
+    const latest = applyPattern([],night,"continue");
+    const recent = applyPattern([],night,"copy").patternUndo;
+    const state = { shifts:latest.shifts, patternUndo:{...latest.patternUndo,earlier:[recent,step,step]} };
+    expect(fitsCalendar(state)).toBe(false);
+    const fitted = fitHistory(state);
+    expect(fitsCalendar(fitted)).toBe(true);
+    expect(fitted.shifts).toBe(state.shifts);
+    expect(fitted.patternUndo?.earlier).toEqual([recent,step]);
+  });
+
   it("copies in chronological order, preserving holes and skipping occupied dates without sliding", () => {
     const source = [duty("2028-02-26","early"), duty("2028-02-26","rdot"), duty("2028-02-27","sl"),
       duty("2028-02-28","night"),duty("2028-02-29","ext"),duty("2028-03-02","off"),

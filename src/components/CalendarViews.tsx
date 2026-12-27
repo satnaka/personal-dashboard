@@ -69,6 +69,7 @@ export function Month({ selected, now, schedule, onDay, onNew, onEdit, spending,
         {days.map(date => {
           const key = toDateKey(date);
           const rows = schedule.get(key) ?? [];
+          const preview = copy.targets.get(key);
           const full = dateLabel(date, {dateStyle: "full"});
           return (
             <div className={"day-cell" + (date.getMonth() !== selected.getMonth() ? " outside" : "")}
@@ -83,6 +84,9 @@ export function Month({ selected, now, schedule, onDay, onNew, onEdit, spending,
                   onClick={() => onDay(date)}>+{rows.length - 2}</button>}
               </div>
               {rows.slice(0, 2).map(shift => <Entry key={shift.id} shift={shift} onEdit={onEdit} />)}
+              {preview && <span className="entry preview-shift" data-type={preview} aria-hidden="true">
+                {getShiftDefinition(preview).shortLabel}
+              </span>}
               <DayExpenses date={key} spending={spending} />
             </div>
           );

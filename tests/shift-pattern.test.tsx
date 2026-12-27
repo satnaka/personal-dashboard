@@ -80,6 +80,7 @@ it("uses the tap alternative across months and retains Undo after dismissing its
   fireEvent.click(screen.getByText("Undo"));
   expect(screen.getByText("Jan 1, 2027 – Jan 3, 2027")).toBeInTheDocument();
   fireEvent.click(button("Cancel"));
+  fireEvent.click(screen.getByText("Done"));
   fireEvent.click(screen.getByLabelText("Dismiss pattern notice"));
   fireEvent.click(screen.getByLabelText("Shift pattern"));
   fireEvent.click(button("Undo last pattern"));
@@ -87,6 +88,77 @@ it("uses the tap alternative across months and retains Undo after dismissing its
   expect(screen.queryByLabelText(/2027-01-08 OFF/)).toBeNull();
   expect(screen.getByLabelText(/2027-01-04 AL/)).toBeInTheDocument();
   expect(screen.getByText("Pattern undone")).toBeInTheDocument();
+}, 30000);
+
+it("drags once, previews three 24-day cycles and undoes them newest first without leaving multi-paste", () => {
+  renderCalendar();
+  const cell = (pattern: RegExp) => screen.getByLabelText(pattern).closest(".day-cell")!;
+  const first = cell(/2026-12-08 N/);
+  const last = cell(/2026-12-31 OFF/);
+  fireEvent.pointerDown(first, {button:0, pointerType:"mouse"});
+  fireEvent.pointerEnter(last, {pointerType:"mouse"});
+  fireEvent.pointerUp(last);
+  expect(screen.getByText(/24 days copied/)).toBeInTheDocument();
+  const jan = cell(/Add duty on Friday, January 1, 2027/);
+  fireEvent.pointerEnter(jan);
+  expect(jan.querySelector(".preview-shift")).toBeNull();
+  fireEvent.pointerMove(jan);
+  expect(jan.querySelector(".preview-shift")).toHaveTextContent("N");
+  expect(screen.queryByLabelText(/2027-01-01 N/)).toBeNull();
+  fireEvent.click(jan);
+  expect(screen.getByText(/23 pasted/)).toBeInTheDocument();
+  expect(cell(/2027-01-04 AL/)).toBeInTheDocument();
+  fireEvent.click(cell(/2027-01-01 N/));
+  expect(screen.getByText(/No empty matching dates/)).toBeInTheDocument();
+  const second = cell(/Add duty on Monday, January 25, 2027/);
+  expect(second).toHaveAttribute("data-next");
+  fireEvent.click(second);
+  fireEvent.click(screen.getByText("Next: Feb 18, 2027"));
+  expect(screen.getByLabelText(/2027-02-17 OFF/)).toBeInTheDocument();
+  expect(screen.queryByLabelText(/2027-02-18 N/)).toBeNull();
+  fireEvent.click(cell(/Add duty on Thursday, February 18, 2027/));
+  expect(screen.getByText("Next: Mar 14, 2027")).toBeInTheDocument();
+  for (const start of [/2027-02-18 N/, /2027-01-25 N/, /2027-01-01 N/]) {
+    fireEvent.click(screen.getByText("Undo"));
+    fireEvent.click(screen.getByText("Undo pattern"));
+    expect(screen.queryByLabelText(start)).toBeNull();
+    expect(screen.getByText("Done")).toBeInTheDocument();
+  }
+  expect(screen.queryByText("Undo")).toBeNull();
+  expect(cell(/2027-01-04 AL/)).toBeInTheDocument();
+  fireEvent.click(cell(/Add duty on Friday, January 1, 2027/));
+  expect(cell(/2027-01-01 N/)).toBeInTheDocument();
+  fireEvent.keyDown(window,{key:"Escape"});
+  expect(screen.queryByText("Done")).toBeNull();
+}, 30000);
+
+it("previews a touch target until confirmed, cancels safely, and leaves the clipboard active across months", () => {
+  renderCalendar();
+  const tap = (label: RegExp) => {
+    const button = screen.getByLabelText(label);
+    fireEvent.pointerDown(button,{pointerType:"touch",button:0});
+    fireEvent.pointerUp(button,{pointerType:"touch"});
+    fireEvent.click(button,{detail:1});
+  };
+  fireEvent.click(screen.getByLabelText("Shift pattern"));
+  fireEvent.click(screen.getByText("Copy dates"));
+  tap(/2026-12-24 E/);
+  tap(/2026-12-31 OFF/);
+  tap(/Add duty on Friday, January 1, 2027/);
+  expect(screen.queryByLabelText(/2027-01-01 E/)).toBeNull();
+  expect(screen.getByText(/Paste 7 ·/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Paste"));
+  expect(screen.getByLabelText(/2027-01-01 E/)).toBeInTheDocument();
+  tap(/Add duty on Saturday, January 9, 2027/);
+  const forward = document.querySelector('.toolbar [aria-label="Next month"]')!;
+  fireEvent.click(forward);
+  expect(screen.queryByText("Paste")).toBeNull();
+  tap(/Add duty on Monday, February 1, 2027/);
+  fireEvent.click(screen.getByText("Done"));
+  expect(screen.queryByLabelText(/2027-02-01 E/)).toBeNull();
+  expect(screen.queryByText("Multi-paste")).toBeNull();
+  fireEvent.click(screen.getByText("Undo"));
+  expect(screen.getByText(/Remove 7 generated entries/)).toBeInTheDocument();
 }, 30000);
 
 it("requires a choice for ambiguous OFF history and previews multiple months before adding", () => {

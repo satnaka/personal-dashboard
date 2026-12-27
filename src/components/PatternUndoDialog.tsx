@@ -1,6 +1,6 @@
 import { addDays, dateLabel } from "../lib/calendar";
 import { parseDateKey, toDateKey, type DutyShift } from "../lib/duty";
-import { fitsCalendar, planUndo, type PatternUndo } from "../lib/patternUndo";
+import { fitsCalendar, undoLatest, type CalendarState, type PatternHistory } from "../lib/patternUndo";
 import { Dialog } from "./CalendarParts";
 
 function dateRanges(dates: string[]) {
@@ -16,15 +16,16 @@ function dateRanges(dates: string[]) {
 
 interface Props {
   shifts: DutyShift[];
-  undo: PatternUndo;
+  undo: PatternHistory;
   onClose: () => void;
-  onConfirm: (shifts: DutyShift[], firstDate: string) => void;
+  onConfirm: (state: CalendarState, firstDate?: string) => void;
 }
 
 export function PatternUndoDialog({ shifts, undo, onClose, onConfirm }: Props) {
-  const plan = planUndo(shifts, undo);
+  const plan = undoLatest(shifts, undo);
   const count = plan.dates.length;
-  const tooLarge = !fitsCalendar({ shifts: plan.shifts });
+  const remaining = undo.earlier?.length ?? 0;
+  const tooLarge = !fitsCalendar(plan.state);
   return (
     <Dialog title="Undo last pattern?" onClose={onClose}>
       <div className="pattern-modal-body">
@@ -36,13 +37,14 @@ export function PatternUndoDialog({ shifts, undo, onClose, onConfirm }: Props) {
           <p>Remove {count} generated {count === 1 ? "entry" : "entries"}
             {plan.restored > 0 && <> and restore {plan.restored} original {plan.restored === 1 ? "entry" : "entries"}</>}.
             {" "}Overtime and leave will stay on your calendar.</p>
-        </> : <p>There are no unchanged pattern entries left to undo.</p>}
+        </> : <p>All entries in this step have changed. Skipping it will leave your calendar untouched.</p>}
         {plan.skipped > 0 && <p role="status">{plan.skipped} {plan.skipped === 1 ? "date has" : "dates have"} later changes and will be skipped.</p>}
+        {remaining > 0 && <small>{remaining} earlier {remaining === 1 ? "step" : "steps"} available after this one.</small>}
         {tooLarge && <p className="pattern-error" role="alert">Restoring these shifts would exceed the calendar storage limit.</p>}
         <footer className="pattern-modal-actions">
           <button className="secondary-button" onClick={onClose}>Cancel</button>
-          <button className="primary-button" disabled={!count || tooLarge}
-            onClick={() => onConfirm(plan.shifts, plan.dates[0])}>Undo pattern</button>
+          <button className="primary-button" disabled={tooLarge}
+            onClick={() => onConfirm(plan.state, plan.dates[0])}>{count ? "Undo pattern" : "Skip this step"}</button>
         </footer>
       </div>
     </Dialog>

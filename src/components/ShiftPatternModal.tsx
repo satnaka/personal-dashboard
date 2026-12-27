@@ -58,7 +58,7 @@ export function ShiftPatternModal(props: ShiftPatternModalProps) {
             Undo last pattern
           </button>}
         </div>
-        {props.onCopyDates && <small>Drag or tap a date range, then select where to paste. Only empty days are filled.</small>}
+        {props.onCopyDates && <small>Drag or tap a range, then paste it as many times as you like. Only empty days are filled. Choose Done to finish.</small>}
         <div className="switcher pattern-mode" role="group" aria-label="Pattern mode">
           <button aria-pressed={resume} onClick={() => setResume(true)}>Continue Pattern</button>
           <button aria-pressed={!resume} onClick={() => setResume(false)}>Restart cycle</button>

@@ -11,7 +11,7 @@ import {
   type SalarySettings,
   type ShiftType
 } from "./duty";
-import type { CalendarState, PatternUndo } from "./patternUndo";
+import type { CalendarState, PatternHistory, PatternUndo } from "./patternUndo";
 
 export type Theme = "light" | "dark";
 
@@ -113,6 +113,20 @@ function normalizeUndo(value: unknown): PatternUndo | undefined {
   return { mode, applied, previous: originals };
 }
 
+function normalizeHistory(value: unknown): PatternHistory | undefined {
+  const latest = normalizeUndo(value);
+  if (!latest) return;
+  const raw = (value as PatternHistory).earlier;
+  if (!Array.isArray(raw)) return latest;
+  const earlier: PatternUndo[] = [];
+  for (const item of raw) {
+    const step = normalizeUndo(item);
+    if (!step) break; // Do not undo across a broken chain.
+    earlier.push(step);
+  }
+  return earlier.length ? { ...latest, earlier } : latest;
+}
+
 function normalizeSalary(value: unknown): SalarySettings {
   const candidate =
     value && typeof value === "object" ? (value as Partial<SalarySettings>) : {};
@@ -157,7 +171,7 @@ export function normalizeDashboardState(
   return {
     version: 1,
     shifts: candidate.shifts.map(normalizeShift).filter((shift): shift is DutyShift => !!shift),
-    patternUndo: normalizeUndo(candidate.patternUndo),
+    patternUndo: normalizeHistory(candidate.patternUndo),
     salary: normalizeSalary(candidate.salary),
     theme: isTheme(candidate.theme) ? candidate.theme : fallbackTheme
   };

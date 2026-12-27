@@ -21,7 +21,7 @@ import { ShiftModal } from "./ShiftModal";
 import { ShiftPatternModal } from "./ShiftPatternModal";
 import { PatternUndoDialog } from "./PatternUndoDialog";
 import { useDateCopy } from "./useDateCopy";
-import { applyPattern, planPaste, sorted, type CalendarState } from "../lib/patternUndo";
+import { applyPattern, fitHistory, planPaste, recordPattern, sorted, type CalendarState } from "../lib/patternUndo";
 import { PaySummary } from "./PaySummary";
 import { SalaryHistory } from "./SalaryHistory";
 import { ReceiptRain } from "./ReceiptRain";
@@ -127,7 +127,7 @@ export function DutyDashboard({
     setOverlay({ kind: "shift", date: shift.date, shift });
   }
   function onSave(shift: DutyShift) {
-    setCalendar(current => ({ ...current, shifts: sorted([...current.shifts.filter(item => item.id !== shift.id), shift]) }));
+    setCalendar(current => fitHistory({ ...current, shifts: sorted([...current.shifts.filter(item => item.id !== shift.id), shift]) }));
     if (!visible.includes(shift.type)) setVisible([...visible, shift.type]);
     setQuery("");
     setSelected(parseDateKey(shift.date));
@@ -136,17 +136,25 @@ export function DutyDashboard({
   function apply(next: ReturnType<typeof applyPattern>, message?: string) {
     const { applied, mode } = next.patternUndo;
     if (!applied.length) return;
-    setCalendar(next);
+    setCalendar(recordPattern(calendar, next));
+    if (mode !== "copy") copy.cancel();
     setNotice(message || (mode === "paste" ? "Pattern pasted" : "Pattern continued") +
       " · " + applied.length + (applied.length === 1 ? " day" : " days"));
     showPattern(applied[0][0]);
   }
-  function showPattern(start: string) {
-    copy.cancel();
-    setSelected(parseDateKey(start));
+  function showPattern(start?: string) {
+    if (start) setSelected(parseDateKey(start));
     setView("Month");
     reset();
     close();
+  }
+  function navigate(day: Date) {
+    copy.clearPreview();
+    setSelected(day);
+  }
+  function goToNext() {
+    navigate(parseDateKey(copy.next));
+    requestAnimationFrame(() => document.querySelector(".day-cell[data-next]")?.scrollIntoView?.({ block:"nearest" }));
   }
 
   const sidebar = (
@@ -159,7 +167,7 @@ export function DutyDashboard({
             onKeyDown={e => { if (e.key === "Enter") close(); }} />
         </label>
         <MiniCalendar selected={selected} schedule={schedule} today={today}
-          onSelect={setSelected} week={view === "Week"} />
+          onSelect={navigate} week={view === "Week"} />
         {upcoming && (
           <button className="up-next" onClick={() => { reset(); onDay(upcoming.start); }}>
             <ShiftSky type={upcoming.shift.type} />
@@ -242,11 +250,11 @@ export function DutyDashboard({
             onClick={() => setOverlay({ kind: "menu" })}><Menu /></button>
           <button aria-label="Toggle sidebar" aria-expanded={!collapsed} className="icon desktop-menu"
             onClick={() => setCollapsed(!collapsed)}><PanelLeft /></button>
-          <button className="secondary-button today" onClick={() => setSelected(new Date())}>Today</button>
+          <button className="secondary-button today" onClick={() => navigate(new Date())}>Today</button>
           {[-1, 1].map(step => (
             <button key={step} className="icon" aria-label={(step === -1 ? "Previous " : "Next ") +
               (view === "Agenda" ? "month" : view.toLowerCase())}
-              onClick={() => setSelected(moveDate(selected, view, step))}>
+              onClick={() => navigate(moveDate(selected, view, step))}>
               {step === -1 ? <ChevronLeft /> : <ChevronRight />}
             </button>
           ))}
@@ -256,7 +264,7 @@ export function DutyDashboard({
           </h1>
           <nav className="switcher" aria-label="Calendar view">
             {VIEWS.map(mode => (
-            <button key={mode} aria-pressed={view === mode} onClick={() => { copy.cancel(); setView(mode); }}>{mode}</button>
+            <button key={mode} aria-pressed={view === mode} onClick={() => { copy.clearPreview(); setView(mode); }}>{mode}</button>
             ))}
           </nav>
           <button className="primary-button add-duty" aria-label="Add duty" onClick={() => onNew(selected)}>
@@ -267,9 +275,18 @@ export function DutyDashboard({
           <span>Not saved. {saveError}</span>
           <button onClick={() => window.location.reload()}>Reload</button>
         </div>}
-        {copy.active && !copy.dragging && <div className="active-filter pattern-notice" role="status">
-          <span>{copy.prompt}</span>
-          <button onClick={copy.cancel}>Cancel</button>
+        {view === "Month" && copy.active && !copy.dragging && <div className="active-filter pattern-notice copy-bar">
+          <span role="status" aria-live="polite">
+            {copy.pasting && <strong>Multi-paste</strong>}
+            {copy.showResult && notice ? notice : copy.prompt}
+          </span>
+          {copy.next && <button className="copy-next" onClick={goToNext}
+            title="Show the next start date without pasting">
+            Next: {dateLabel(parseDateKey(copy.next), { month:"short", day:"numeric", year:"numeric" })}
+          </button>}
+          {copy.confirm && <button className="copy-confirm" onClick={copy.confirm}>Paste</button>}
+          {copy.pasting && patternUndo && <button onClick={() => setOverlay({kind:"undo"})}>Undo</button>}
+          <button onClick={copy.cancel}>{copy.pasting ? "Done" : "Cancel"}</button>
         </div>}
         {(!copy.active || copy.dragging) && !saveError && notice && <div className="active-filter pattern-notice" role="status">
           <span>{notice}</span>
@@ -304,7 +321,7 @@ export function DutyDashboard({
               {book.visible ? <Eye /> : <EyeOff />}
             </button>
           </div>
-          <button className="secondary-button" onClick={() => { copy.cancel(); setOverlay({kind: "pattern"}); }}
+          <button className="secondary-button" onClick={() => { copy.clearPreview(); setOverlay({kind: "pattern"}); }}
             aria-label="Shift pattern"><Repeat2 size={16} /><span>Shift pattern</span></button>
           <button className="secondary-button" onClick={() => setOverlay({kind: "pay"})}
             aria-label="Pay summary"><Wallet size={16} /><span>Pay summary</span></button>
@@ -319,8 +336,9 @@ export function DutyDashboard({
         onContinue={entries => apply(applyPattern(shifts,entries,"continue"))} />}
       {overlay?.kind === "undo" && patternUndo && <PatternUndoDialog shifts={shifts} undo={patternUndo}
         onClose={close} onConfirm={(next, date) => {
-          setCalendar({shifts: next});
-          setNotice("Pattern undone");
+          setCalendar(next);
+          copy.afterUndo();
+          setNotice(date ? "Pattern undone" : "Step skipped");
           showPattern(date);
         }} />}
       {overlay?.kind === "shift" && <ShiftModal date={overlay.date} hour={overlay.hour}

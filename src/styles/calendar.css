@@ -17,8 +17,16 @@
 .month[data-copying] .day-cell button { cursor:crosshair }
 .month[data-copying] .cell-add svg { display:none }
 .day-cell[data-selected] { background:color-mix(in srgb,var(--text) 10%,var(--bg)) }
-.day-cell[data-destination] { background:color-mix(in srgb,var(--text) 19%,var(--bg)) }
-.day-cell[data-destination] .day-number { color:var(--bg); background:var(--text) }
+.day-cell[data-destination] { background:color-mix(in srgb,var(--text) 5%,var(--bg)) }
+.day-cell[data-next] .day-number {
+  outline:2px solid var(--accent); outline-offset:0; color:var(--text); font-weight:700;
+}
+.day-cell[data-next] { scroll-margin-top:48px }
+.day-cell .entry.preview-shift {
+  pointer-events:none; opacity:1; font-weight:600; justify-content:center;
+  background:repeating-linear-gradient(-45deg,transparent 0 4px,var(--bg) 4px 6px),
+    color-mix(in srgb,var(--tint) 60%,var(--bg));
+}
 .cell-add { position:absolute; inset:0; width:100%; height:100%; color:var(--subtle) }
 .cell-add svg { position:absolute; top:12px; right:11px; opacity:0 }
 .cell-add:hover, .cell-add:focus-visible { background:color-mix(in srgb,var(--hover) 46%,transparent); outline-offset:-2px }

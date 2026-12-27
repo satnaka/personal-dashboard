@@ -60,6 +60,19 @@ dialog.sheet:has(.sidebar-content) { margin:0 auto 0 0; width:min(86vw,345px); -
 .pattern-tools + small { margin-top:-8px; line-height:1.45 }
 .pattern-notice { gap:14px; padding-block:3px }
 .pattern-notice span { margin-right:auto }
+.copy-bar { gap:4px 14px; padding-inline:clamp(10px,2vw,20px) }
+.copy-bar span { min-width:0; flex:1 }
+.copy-bar strong { margin-right:10px; color:var(--text) }
+.copy-bar button { min-height:38px; white-space:nowrap }
+.copy-bar .copy-next { color:var(--muted); font-size:12px }
+.copy-bar .copy-confirm { background:var(--accent); color:var(--on-accent); padding:0 12px; border-radius:8px }
+.copy-bar button:focus-visible { outline:2px solid var(--text); outline-offset:2px }
+@media (max-width:700px) {
+  .copy-bar { flex-wrap:wrap; gap:0 10px; padding-block:7px 3px; justify-content:flex-end }
+  .copy-bar span { flex-basis:100% }
+  .copy-bar .copy-next { margin-right:auto }
+  .copy-bar button { min-height:40px; min-width:40px; justify-content:center }
+}
 .active-filter:is(.pattern-notice,.save-error) span { white-space:normal; line-height:1.4 }
 .active-filter.save-error { color:var(--danger) }
 .undo-link:hover,.pattern-notice button:hover { text-decoration:underline; text-underline-offset:3px }

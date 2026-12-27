@@ -4,16 +4,21 @@ import {
 } from "./duty";
 import { addToEmptyDates } from "./shiftPattern";
 
-// Remember only the most recent pattern, never a snapshot of salary or other dates.
+// Each step records only affected duties, never a snapshot of salary or other dates.
 export interface PatternUndo {
   mode: "continue" | "paste" | "copy";
   applied: [date: string, id: string, phase: number | RosterShiftType][];
   previous: DutyShift[];
 }
 
+// Keep the original single-step format at the top. Older steps are flat, newest first.
+export interface PatternHistory extends PatternUndo {
+  earlier?: PatternUndo[];
+}
+
 export interface CalendarState {
   shifts: DutyShift[];
-  patternUndo?: PatternUndo;
+  patternUndo?: PatternHistory;
 }
 
 export function sorted(entries: DutyShift[]) {
@@ -23,6 +28,43 @@ export function sorted(entries: DutyShift[]) {
 export function fitsCalendar(state: CalendarState) {
   // Leave room for salary, theme and the version in the state API's 900 KB limit.
   return state.shifts.length <= 5000 && new Blob([JSON.stringify(state)]).size <= 899_000;
+}
+
+// Evict only the oldest history when the cloud payload would otherwise overflow.
+// Callers still check that the roster and newest step fit on their own.
+export function fitHistory(state: CalendarState): CalendarState {
+  if (!state.patternUndo?.earlier?.length || fitsCalendar(state)) return state;
+  const { earlier, ...latest } = state.patternUndo;
+  const keep = (count: number) => ({
+    shifts: state.shifts, patternUndo: count ? { ...latest, earlier: earlier.slice(0,count) } : latest
+  });
+  let low = 0, high = earlier.length;
+  while (low + 1 < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (fitsCalendar(keep(mid))) low = mid;
+    else high = mid;
+  }
+  return keep(low);
+}
+
+export function recordPattern(current: CalendarState, change: ReturnType<typeof applyPattern>): CalendarState {
+  if (!change.patternUndo.applied.length) return current;
+  if (!current.patternUndo) return change;
+  const { earlier = [], ...previous } = current.patternUndo;
+  return fitHistory({
+    shifts: change.shifts,
+    patternUndo: { ...change.patternUndo, earlier: [previous, ...earlier] }
+  });
+}
+
+export function undoLatest(shifts: DutyShift[], history: PatternHistory) {
+  const plan = planUndo(shifts, history);
+  const [next, ...earlier] = history.earlier ?? [];
+  const state = fitHistory({
+    shifts: plan.dates.length ? plan.shifts : shifts,
+    patternUndo: next && earlier.length ? { ...next, earlier } : next
+  });
+  return { ...plan, state };
 }
 
 export function applyPattern(current: DutyShift[], additions: DutyShift[], mode: PatternUndo["mode"]) {

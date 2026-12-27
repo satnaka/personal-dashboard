@@ -21,10 +21,16 @@ with a repeating 24-day rotation:
 2 days Off
 ```
 
-In **Month**, drag from the first to the last date, then click the first date
-of the destination. On touch screens choose **Shift pattern → Copy dates**,
-tap the first and last day, then tap the destination. You can change months
-before pasting. Cancel or press Escape to leave copy mode.
+In **Month**, drag from the first to the last date to start **Multi-paste**.
+Hover over a destination to preview the proposed shifts, then click its first
+date to paste. On touch screens choose **Shift pattern → Copy dates**, tap
+the first and last day, then tap a destination to preview and select **Paste**.
+
+Reuse that selection across months and years. The ring marks the next cycle
+start; **Next** jumps there without writing any shifts. A 24-day selection
+pasted on January 1 suggests January 25, then February 18. You can also pick
+any other start date. **Done** or Escape ends the selection without undoing
+any pastes. The clipboard lasts for this calendar session only.
 
 Only E, N, L and OFF are copied. Empty dates, leave and overtime-only dates
 keep their place as gaps. No notes, leave, EXT or RDOT are copied. Occupied
@@ -46,10 +52,12 @@ count towards pay.
 
 **Undo** is available after a paste, continuation or restart. Review the
 affected dates before confirming. **Shift pattern → Undo last pattern**
-also works after a reload. Each account keeps one undo record, replaced by
-the next pattern action. Later edits are skipped. Changes made before this
-feature was enabled have no undo record. Reload an older tab before editing
-if a newer calendar has been saved elsewhere.
+also works after a reload. Each successful action adds a separate step to
+the account's history. Repeat Undo to work backwards, even in Multi-paste.
+Later edits are skipped. If a whole step has changed, skip it to reach the
+previous step without modifying the calendar. The previous single undo step
+is retained on upgrade. Oldest steps expire first if the calendar reaches
+its storage budget. Reload a stale tab before editing.
 
 ## Overtime calculation
 
