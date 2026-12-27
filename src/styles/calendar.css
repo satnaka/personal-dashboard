@@ -45,6 +45,7 @@
   border-radius:6px; padding-inline:8px; font-size:12px; letter-spacing:-.01em; overflow:hidden; text-align:left;
 }
 .entry:hover, .booking button:hover { filter:saturate(1.35) brightness(.96) }
+.ot-duration { margin-inline:auto; font-weight:600; white-space:nowrap }
 .entry b, .booking b { display:none }
 .entry time,.booking time { font-size:11px; font-weight:500; margin-left:auto; opacity:.88; white-space:nowrap }
 .entry strong { white-space:nowrap; min-width:0; overflow:hidden; text-overflow:ellipsis }

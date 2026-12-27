@@ -2,10 +2,10 @@ import { roll } from "./NumberTicker";
 import { useLayoutEffect, useRef } from "react";
 import { CalendarDays, Plus } from "lucide-react";
 import {
-  dateLabel, dayBlocks, getWeek, isAllDay, monthGrid, monthLabel, shiftLabel,
+  dateLabel, dayBlocks, getWeek, isAllDay, monthGrid, monthLabel, overtimeDuration, shiftLabel,
   shiftTime, WEEKDAYS, type Schedule
 } from "../lib/calendar";
-import { formatHours, getShiftDefinition, toDateKey, type DutyShift } from "../lib/duty";
+import { getShiftDefinition, toDateKey, type DutyShift } from "../lib/duty";
 import { ShiftIcon } from "./CalendarParts";
 import type { useDateCopy } from "./useDateCopy";
 import { useTouchRange } from "./useTouchRange";
@@ -43,17 +43,30 @@ interface ViewProps {
   onEdit: (shift: DutyShift) => void;
 }
 
-function Entry({ shift, onEdit }: Pick<ViewProps, "onEdit"> & { shift: DutyShift }) {
+function entryContent(shift: DutyShift, timed: boolean) {
+  const duration = overtimeDuration(shift);
+  if (duration) return <span className="ot-duration">{roll(duration)}</span>;
   const { label, shortLabel } = getShiftDefinition(shift.type);
+  if (timed) return <>
+    <strong><ShiftIcon type={shift.type} size={14} />{label}</strong>
+    <b>{shortLabel}</b>
+    <time>{shiftTime(shift)}</time>
+    {shift.notes && <small>{shift.notes}</small>}
+  </>;
+  return <>
+    <ShiftIcon type={shift.type} size={14} />
+    <b>{shortLabel}</b>
+    <strong>{shift.type === "off" || shift.type === "toil" ? shortLabel : label.replace(" shift", "")}</strong>
+    {!isAllDay(shift) && <time>{shift.startTime}</time>}
+  </>;
+}
+
+function Entry({ shift, onEdit, timed = false }: Pick<ViewProps, "onEdit"> & { shift: DutyShift; timed?: boolean }) {
   const text = shiftLabel(shift);
-  const extra = shift.type === "ext" || shift.type === "rdot";
   return (
-    <button className="entry" data-type={shift.type} onClick={() => onEdit(shift)}
-      aria-label={shift.date + " " + text} title={text}>
-      <ShiftIcon type={shift.type} size={14} />
-      <b>{shortLabel}</b>
-      <strong>{extra || shift.type === "off" || shift.type === "toil" ? shortLabel : label.replace(" shift", "")}</strong>
-      {!isAllDay(shift) && <time>{extra ? roll(formatHours(shift.hours) + "h") : shift.startTime}</time>}
+    <button className={timed ? undefined : "entry"} data-type={shift.type} onClick={() => onEdit(shift)}
+      aria-label={timed ? text : shift.date + " " + text} title={text}>
+      {entryContent(shift, timed)}
     </button>
   );
 }
@@ -99,6 +112,11 @@ export function Month({ selected, now, schedule, onDay, onNew, onEdit, spending,
   );
 }
 
+function agendaTime(shift: DutyShift) {
+  const duration = overtimeDuration(shift);
+  return duration ? roll(duration) : shiftTime(shift);
+}
+
 export function Agenda({ selected, now, schedule, onNew, onDay, onEdit, spending }: ViewProps) {
   const dates = monthGrid(selected).filter(date =>
     date.getMonth() === selected.getMonth() && (schedule.has(toDateKey(date)) || spending.days.has(toDateKey(date))));
@@ -126,7 +144,7 @@ export function Agenda({ selected, now, schedule, onNew, onDay, onEdit, spending
                     <strong>{getShiftDefinition(entry.type).label}</strong>
                     {entry.notes && <small>{entry.notes}</small>}
                   </span>
-                  <time>{shiftTime(entry)}{entry.hours > 0 && <small>{roll(formatHours(entry.hours))}h OT</small>}</time>
+                  <time>{agendaTime(entry)}</time>
                 </button>
               ))}
               <DayExpenses date={key} spending={spending} />
@@ -191,22 +209,13 @@ export function TimeGrid({ selected, now, schedule, onDay, onNew, onEdit, week, 
             <div className="time-column" key={key}>
               {hours.map(hour => <button className="slot" key={hour} onClick={() => onNew(date, hour)}
                 aria-label={"Add duty on " + key + " at " + hour + ":00"} />)}
-              {blocks.map(({shift, start, end, lane, lanes}) => {
-                const def = getShiftDefinition(shift.type);
-                return (
-                  <div className="booking" key={shift.id}
-                    style={{top: percentage(start), height: percentage(end - start),
-                      left: (lane * 100 / lanes) + "%", width: (100 / lanes) + "%"}}>
-                    <button data-type={shift.type} onClick={() => onEdit(shift)}
-                      title={shiftLabel(shift)} aria-label={shiftLabel(shift)}>
-                      <strong><ShiftIcon type={shift.type} size={14} />{def.label}</strong>
-                      <b>{def.shortLabel}</b>
-                      <time>{shiftTime(shift)}</time>
-                      {shift.notes && <small>{shift.notes}</small>}
-                    </button>
-                  </div>
-                );
-              })}
+              {blocks.map(({shift, start, end, lane, lanes}) => (
+                <div className="booking" key={shift.id}
+                  style={{top: percentage(start), height: percentage(end - start),
+                    left: (lane * 100 / lanes) + "%", width: (100 / lanes) + "%"}}>
+                  <Entry shift={shift} onEdit={onEdit} timed />
+                </div>
+              ))}
               {key === today && <div className="now" style={{top: percentage(now.getHours() * 60 + now.getMinutes())}} />}
             </div>
           ))}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { automaticPay } from "./payroll";
 import {
   calculateOvertime,
   DEFAULT_PATTERN_END,
@@ -60,6 +61,20 @@ const shifts: DutyShift[] = [
 ];
 
 describe("overtime calculation", () => {
+  it.each([
+    [3.5, 8.5, 12, 100000],
+    [4, 8.5, 12.5, 104167],
+    [3.5, 6, 9.5, 79167]
+  ])("uses saved EXT %sh and RDOT %sh in both pay summary and payroll", (ext, rdot, total, cents) => {
+    const duties = [{...shifts[0], hours:ext}, {...shifts[1], hours:rdot}];
+    const summary = calculateOvertime(duties, settings, new Date(2026, 6, 1));
+    expect(summary.overtimeHours).toBe(total);
+    expect(Math.round(summary.overtimeAmount * 100)).toBe(cents);
+    expect(automaticPay(["2026-07"], duties, settings)[0]).toMatchObject({
+      overtime:cents, amount:settings.totalSalary * 100 + cents
+    });
+  });
+
   it("uses the salary, premium, and night differential rules from overtime-calc", () => {
     const result = calculateOvertime(shifts, settings, new Date(2026, 6, 1));
 

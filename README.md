@@ -69,6 +69,11 @@ storage budget. Reload a stale tab before editing.
 
 ## Overtime calculation
 
+Choosing EXT fills in 3.5 hours and RDOT fills in 8.5 hours. Edit **Overtime
+hours** to record a different amount. Calendar blocks, Pay Summary and new
+automatic salary payments use the saved hours, not the start/end time range.
+Changing these defaults does not rewrite earlier duties or posted payments.
+
 The calculator follows
 [`satnaka/overtime-calc`](https://github.com/satnaka/overtime-calc):
 

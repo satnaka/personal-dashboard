@@ -48,6 +48,33 @@ function renderCalendar() {
   render(<Calendar />);
 }
 
+it("prefills OT and shows only the saved duration on each coloured calendar block", () => {
+  renderCalendar();
+  for (const [code, hours, end] of [["EXT", 3.5, "21:30"], ["RDOT", 8.5, "15:30"]] as const) {
+    fireEvent.click(screen.getByLabelText("Add duty on Friday, January 1, 2027"));
+    fireEvent.click(screen.getByRole("radio", {name: new RegExp("^" + code)}));
+    expect(screen.getByLabelText(/Overtime hours/)).toHaveValue(hours);
+    expect(screen.getByLabelText("End time")).toHaveValue(end);
+    fireEvent.click(screen.getByText("Add to calendar"));
+  }
+  for (const view of ["Month", "Week", "Day"]) {
+    fireEvent.click(screen.getByText(view));
+    const ext = screen.getByLabelText(/EXT · Extension/);
+    const rdot = screen.getByLabelText(/RDOT · Rest day OT/);
+    expect(ext).toHaveTextContent(/^3\.5h$/);
+    expect(rdot).toHaveTextContent(/^8\.5h$/);
+    expect(ext).toHaveAttribute("data-type", "ext");
+    expect(rdot).toHaveAttribute("data-type", "rdot");
+  }
+  fireEvent.click(screen.getByLabelText(/EXT · Extension/));
+  fireEvent.change(screen.getByLabelText(/Overtime hours/), {target:{value:"4"}});
+  fireEvent.click(screen.getByText("Save changes"));
+  fireEvent.click(screen.getByText("Month"));
+  expect(screen.getByLabelText(/EXT · Extension/)).toHaveTextContent(/^4h$/);
+  fireEvent.click(screen.getByLabelText(/EXT · Extension/));
+  expect(screen.getByLabelText(/Overtime hours/)).toHaveValue(4);
+}, 30000);
+
 it("previews the next month, keeps leave and resumes again from the updated calendar", () => {
   renderCalendar();
   fireEvent.click(button("Shift pattern"));

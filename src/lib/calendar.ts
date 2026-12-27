@@ -60,9 +60,14 @@ export function shiftTime(shift: DutyShift) {
   return `${shift.startTime}–${shift.endTime}${nextDay}`;
 }
 
+export function overtimeDuration(shift: DutyShift) {
+  return shift.type === "ext" || shift.type === "rdot" ? `${formatHours(shift.hours)}h` : null;
+}
+
 export function shiftLabel(shift: DutyShift) {
   const { label, shortLabel } = getShiftDefinition(shift.type);
-  const hours = shift.type === "ext" || shift.type === "rdot" ? `, ${formatHours(shift.hours)}h` : "";
+  const duration = overtimeDuration(shift);
+  const hours = duration ? `, ${duration}` : "";
   const note = shift.notes ? ` — ${shift.notes}` : "";
   return `${shortLabel} · ${label}, ${shiftTime(shift)}${hours}${note}`;
 }

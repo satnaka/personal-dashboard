@@ -20,18 +20,18 @@ interface ShiftModalProps {
   onDelete: (shiftId: string) => void;
 }
 
-function getDefaultTimes(type: ShiftType) {
+function getDutyDefaults(type: ShiftType) {
   if (isRosterShiftType(type)) {
-    return getRosterTimes(type);
+    return { ...getRosterTimes(type), hours: 0 };
   }
 
   switch (type) {
     case "ext":
-      return { startTime: "18:00", endTime: "20:00" };
+      return { startTime: "18:00", endTime: "21:30", hours: 3.5 };
     case "rdot":
-      return { startTime: "07:00", endTime: "15:00" };
+      return { startTime: "07:00", endTime: "15:30", hours: 8.5 };
     default:
-      return { startTime: "00:00", endTime: "00:00" };
+      return { startTime: "00:00", endTime: "00:00", hours: 0 };
   }
 }
 
@@ -45,24 +45,24 @@ export function ShiftModal({
 }: ShiftModalProps) {
   const [shiftDate, setShiftDate] = useState(shift?.date ?? date);
   const [type, setType] = useState<ShiftType>(shift?.type ?? "early");
-  const defaults = getDefaultTimes(type);
+  const defaults = getDutyDefaults(type);
   const fromHour = (offset: number) => String(((hour ?? 0) + offset) % 24).padStart(2, "0");
   const [startTime, setStartTime] = useState(shift?.startTime ??
     (hour == null ? defaults.startTime : `${fromHour(0)}:00`));
   const [endTime, setEndTime] = useState(shift?.endTime ??
     (hour == null ? defaults.endTime : `${fromHour(8)}:30`));
-  const [hours, setHours] = useState(String(shift?.hours ?? 2));
+  const [hours, setHours] = useState(String(shift?.hours ?? defaults.hours));
   const [nightEligible, setNightEligible] = useState(shift?.nightEligible ?? type === "night");
   const [notes, setNotes] = useState(shift?.notes ?? "");
   const overtimeEntry = type === "ext" || type === "rdot";
   const allDayEntry = type === "off" || isLeaveShiftType(type);
 
   function handleTypeChange(nextType: ShiftType) {
-    const defaults = getDefaultTimes(nextType);
+    const defaults = getDutyDefaults(nextType);
     setType(nextType);
     setStartTime(defaults.startTime);
     setEndTime(defaults.endTime);
-    setHours(nextType === "rdot" ? "8" : "2");
+    setHours(String(defaults.hours));
     setNightEligible(nextType === "night");
   }
 
