@@ -103,6 +103,14 @@ count in each matching month, including future months, and dates like the
 31st use the last day of shorter months. Edits and deletion affect the whole
 series. Set the last month to stop future entries while retaining the past.
 
+For **Loan** and **Tabby/Tamara**, enter the payment **per month** and an
+optional **Installment months** count. For example, 100 over four months
+starting January 31 deducts 100 on January 31, the last day of February,
+March 31 and April 30, then stops. Transactions show the count and amount
+remaining. Future months are projections, not payments already made. Clearing
+the count makes the expense a single payment unless Repeat monthly is enabled.
+Only the dashboard balance changes; no funds are sent to a lender.
+
 **Record transfer** records SAR sent, a separate SAR fee and a destination
 of MYR or PHP. Enter the destination currency per 1 SAR (up to eight decimal
 places) to calculate the receipt, or type the actual amount received to

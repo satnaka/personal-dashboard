@@ -49,6 +49,24 @@ function request(id: number, change?: object, month = "2026-03", owner = id === 
 }
 
 describe("authenticated expense records", () => {
+  it("carries exactly four installments into the archive, even after reloading or editing", async () => {
+    const loan = {...entry, category:"Loan", amount:10000, date:"2026-12-31", until:"2027-03"};
+    const save = (record:object) => request(1, {action:"save",entry:record}, "2026-12");
+    const balance = async (month:string) => {
+      const ledger:Ledger = await (await request(1,undefined,month)).json();
+      return statements(ledger,month,month+"-31")[1].balance;
+    };
+    expect((await save(loan)).status).toBe(200);
+    expect((await save(loan)).status).toBe(409);
+    expect(await balance("2027-02")).toBe(-30000);
+    expect(await balance("2027-04")).toBe(-40000);
+    expect(await balance("2028-01")).toBe(-40000);
+    expect((await save({...loan,revision:1,until:"2027-01"})).status).toBe(200);
+    expect(await balance("2028-01")).toBe(-20000);
+    expect((await request(1,{action:"remove",id:loan.id,revision:2})).status).toBe(200);
+    expect(await balance("2028-01")).toBe(0);
+  });
+
   it.each(["Gas/Fuel", "Card", "Loan", "Tabby/Tamara"])("saves and reloads %s as an expense", async category => {
     const expense = {...entry, category, method:"Bank", monthly:category === "Loan" || category === "Tabby/Tamara"};
     expect((await request(1, {action:"save", entry:expense})).status).toBe(200);

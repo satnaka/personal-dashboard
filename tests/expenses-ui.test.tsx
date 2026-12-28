@@ -412,6 +412,72 @@ it("keeps Card as a separate expense category and payment method", async () => {
   expect(book.entries).toMatchObject([{category:"Card", method:"Bank", amount:5000}]);
 },20000);
 
+it("shows remaining installments, distinguishes projections and stops after the final debit", async () => {
+  click("Expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Add expense");
+  const field = "Installment months (optional)";
+  expect(screen.queryByLabelText(field)).toBeNull();
+  fill("Category","Tabby/Tamara");
+  fill("Name or merchant","Laptop");
+  fill("Amount","100");
+  fill(field,"1.5");
+  click("Save expense");
+  expect(screen.getByRole("alert")).toHaveTextContent("positive whole number");
+  expect(book.entries).toHaveLength(0);
+  fill(field,"4");
+  expect(screen.getByLabelText("Monthly amount")).toHaveValue("100");
+  expect(screen.getByText(/Final payment:/)).toHaveTextContent("Mar 24, 2027");
+  expect(screen.queryByLabelText("Repeat monthly")).toBeNull();
+  click("Save expense");
+  const row = () => screen.findByRole("button",{name:/Laptop/});
+  expect(await row()).toHaveTextContent("1/4 paid");
+  expect(await row()).toHaveTextContent("3 left");
+  expect(await row()).toHaveTextContent("300.00");
+  expect(book.entries).toMatchObject([{category:"Tabby/Tamara",monthly:true,until:"2027-03",amount:10000}]);
+  click("Mask amounts");
+  expect(await row()).not.toHaveTextContent("300.00");
+  click("Reveal amounts");
+  click("Next month");
+  expect(await row()).toHaveTextContent("2/4 projected");
+  expect(await row()).toHaveTextContent("2 left");
+  click("Next month");
+  expect(await row()).toHaveTextContent("1 left");
+  click("Next month");
+  expect(await row()).toHaveTextContent("Final installment");
+  expect(await row()).not.toHaveTextContent("Paid in full");
+  click("Next month");
+  expect(await screen.findByRole("button",{name:"SAR expenses"})).toHaveTextContent("400.00");
+  expect(screen.queryByText("Laptop")).toBeNull();
+},30000);
+
+it("edits an existing loan term, shows completion, and can remove the term", async () => {
+  click("Expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Add expense");
+  fill("Category","Loan");
+  fill("Name or merchant","Car loan");
+  fill("Amount","75");
+  fill("Date","2026-11-24");
+  const field = "Installment months (optional)";
+  fill(field,"4");
+  click("Save expense");
+  const row = () => screen.findByRole("button",{name:/Car loan/});
+  expect(await row()).toHaveTextContent("2/4 paid");
+  fireEvent.click(await row());
+  expect(screen.getByLabelText(field)).toHaveValue("4");
+  fill(field,"2");
+  click("Save changes");
+  expect(await row()).toHaveTextContent("Paid in full");
+  expect(book.entries).toMatchObject([{until:"2026-12",revision:2}]);
+  fireEvent.click(await row());
+  fill(field,"");
+  expect(screen.getByLabelText("Repeat monthly")).not.toBeChecked();
+  click("Save changes");
+  await waitFor(()=>expect(book.entries).toMatchObject([{until:"",monthly:false,revision:3}]));
+  expect(await row()).not.toHaveTextContent("Paid in full");
+},20000);
+
 it("logs a recurring bill, persists visibility and opens the correct day and currency", async () => {
   click("Expenses");
   await screen.findByRole("button",{name:"SAR expenses"});

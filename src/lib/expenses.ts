@@ -253,6 +253,33 @@ export function lastMonth(entry: Transaction) {
   return entry.kind === "expense" && entry.monthly ? entry.until || "9999-12" : entry.date.slice(0, 7);
 }
 
+export function supportsInstallments(category: Category) {
+  return category === "Loan" || category === "Tabby/Tamara";
+}
+
+// A plan is one ordinary monthly expense with an inclusive end. Derive the
+// count from those dates so edits never leave a second payment schedule behind.
+export function installmentEnd(start: string, months: string) {
+  const count = Number(months);
+  if (!validDate(start) || !/^\d+$/.test(months) || !Number.isSafeInteger(count) || count < 1) return null;
+  const end = offsetMonth(start.slice(0, 7), count - 1);
+  return validMonth(end) ? end : null;
+}
+
+function paymentDate(start: string, month: string, last = daysInMonth(month)) {
+  return month + "-" + String(Math.min(last, Number(start.slice(8)))).padStart(2, "0");
+}
+
+export function installmentProgress(plan: Pick<Expense, "category" | "date" | "monthly" | "until">, asOf: string) {
+  if (!supportsInstallments(plan.category) || !plan.monthly || !plan.until) return null;
+  const first = monthNumber(plan.date.slice(0, 7));
+  const total = monthNumber(plan.until) - first + 1;
+  const month = asOf.slice(0, 7);
+  const due = monthNumber(month) - first + Number(asOf >= paymentDate(plan.date, month));
+  const paid = Math.max(0, Math.min(total, due));
+  return { total, paid, remaining: total - paid, finalDate: paymentDate(plan.date, plan.until) };
+}
+
 // Keep one source row per bill. Clamp from the original day every time so that
 // a bill on Jan 31 falls on Feb 28/29 and then Mar 31, with no date drift.
 export interface Posting {
@@ -267,7 +294,7 @@ export function postings(entries: Transaction[], month: string): Posting[] {
   const last = daysInMonth(month);
   for (const entry of entries) {
     if (month < entry.date.slice(0, 7) || month > lastMonth(entry)) continue;
-    const date = month + "-" + String(Math.min(last, Number(entry.date.slice(8)))).padStart(2, "0");
+    const date = paymentDate(entry.date, month, last);
     if (entry.kind === "transfer") {
       result.push({ entry, date, currency: "SAR", value: -(entry.amount + entry.fee) });
       result.push({ entry, date, currency: entry.destination, value: entry.received });

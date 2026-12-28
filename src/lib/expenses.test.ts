@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  installmentEnd, installmentProgress,
   account, afterTransfers, calendarTotals, convertTransfer, parseAmount, postings, validEntry, statements, type Funding, type Ledger, type SalaryPayment, type Expense, type Transfer
 } from "./expenses";
 
@@ -13,6 +14,34 @@ const transfer: Transfer = {
 };
 
 describe("personal finances", () => {
+  it("only counts finite loan plans and rejects invalid installment lengths", () => {
+    for (const input of ["", "0", "-4", "1.5", "4e2", "no", "99999999999999999999"]) {
+      expect(installmentEnd(bill.date, input)).toBeNull();
+    }
+    expect(installmentEnd("9999-12-31", "2")).toBeNull();
+    expect(installmentEnd("2026-02-31", "1")).toBeNull();
+    expect(installmentEnd("2026-12-31", "1")).toBe("2026-12");
+    expect(installmentEnd("2026-12-31", "4")).toBe("2027-03");
+    expect(installmentProgress({...bill, until:"2026-04"}, bill.date)).toBeNull();
+    expect(installmentProgress({...bill, category:"Loan"}, bill.date)).toBeNull();
+    expect(installmentProgress({...bill, category:"Tabby/Tamara", monthly:false}, bill.date)).toBeNull();
+  });
+
+  it("posts just four monthly deductions and counts a payment only on the due date", () => {
+    const loan: Expense = {...bill, category:"Loan", date:"2027-12-31", amount:10000, until:"2028-03"};
+    const ledger = {entries:[loan], visible:true};
+    for (const [day, paid] of [
+      ["2027-12-30",0], ["2027-12-31",1], ["2028-01-31",2], ["2028-02-28",2],
+      ["2028-02-29",3], ["2028-03-30",3], ["2028-03-31",4], ["2028-04-30",4]
+    ] as const) {
+      expect(installmentProgress(loan,day)).toEqual({total:4,paid,remaining:4-paid,finalDate:"2028-03-31"});
+      expect(statements(ledger,day.slice(0,7),day)[0].balance).toBe(0 - paid * loan.amount);
+    }
+    const days = calendarTotals([loan],"2028-03");
+    expect([...days.keys()]).toEqual(["2028-02-29","2028-03-31"]);
+    expect(postings([loan],"2028-04")).toEqual([]);
+  });
+
   it("resets only the chosen currency and rolls December activity into January",()=>{
     const ledger:Ledger = {visible:true, entries:[bill, {...transfer,date:"2026-11-28"}],
       funds:[{kind:"opening",currency:"SAR",id:"opening:SAR",amount:40000,revision:1},

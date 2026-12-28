@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { dateLabel } from "../lib/calendar";
 import { parseDateKey } from "../lib/duty";
-import { amountText, money, type Account, type StatementRow, type SalaryPayment } from "../lib/expenses";
+import { amountText, installmentProgress, money, type Account, type StatementRow, type SalaryPayment } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
 import { Dialog } from "./CalendarParts";
 import { periodName } from "./SalaryHistory";
@@ -38,6 +38,20 @@ function category({entry, value}: StatementRow) {
   if (entry.kind === "credit") return entry.source === entry.title ? "Money in" : entry.source;
   if (entry.kind === "expense") return entry.category + (entry.monthly ? " · Monthly" : "");
   return value > 0 ? "From SAR" : "To " + entry.destination;
+}
+
+function InstallmentStatus({row, today, hidden}: {row: StatementRow; today: string; hidden: boolean}) {
+  if (row.entry.kind !== "expense") return null;
+  // Match the statement: current cash stops at today; future months are projections.
+  const projected = row.date.slice(0, 7) > today.slice(0, 7);
+  const plan = installmentProgress(row.entry, projected || row.date <= today ? row.date : today);
+  if (!plan) return null;
+  const {paid, total, remaining} = plan;
+  return <small className="installment-status" data-complete={!remaining && !projected}>
+    <span>{paid}/{total} {projected ? "projected" : "paid"}</span>
+    <span>{remaining ? remaining + " left" : projected ? "Final installment" : "Paid in full"}</span>
+    {remaining > 0 && !hidden && <span>{roll(money(remaining * row.entry.amount, row.currency))}</span>}
+  </small>;
 }
 
 export function TransactionHistory({ account, hidden, day, clearDay, edit, add, book }: Props) {
@@ -130,6 +144,7 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add, 
                     <small>{date > book.today ? "Scheduled" : hidden ? "Bal. "+masked : roll("Bal. "+amountText(row.balance))}</small>
                   </span>
                   <ChevronRight size={15} />
+                  <InstallmentStatus row={row} today={book.today} hidden={hidden} />
                 </button>
                 {entry.kind === "salary" && <button className="salary-delete" aria-label="Delete salary"
                   title="Delete salary" onClick={() => { setError(""); setDeleting(entry); }}>

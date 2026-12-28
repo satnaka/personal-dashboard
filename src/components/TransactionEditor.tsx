@@ -1,8 +1,11 @@
 import { roll } from "./NumberTicker";
 import { useState, type FormEvent } from "react";
 import { Check, Send, Trash2 } from "lucide-react";
+import { dateLabel } from "../lib/calendar";
+import { parseDateKey } from "../lib/duty";
 import {
   CATEGORIES, CURRENCIES, METHODS, MONEY_IN_TYPES, convertTransfer, money, parseAmount, validEntry,
+  installmentEnd, installmentProgress, supportsInstallments,
   type Category, type Currency, type Destination, type MoneyIn, type Transaction
 } from "../lib/expenses";
 import type { ExpenseBook } from "../lib/useExpenses";
@@ -47,8 +50,15 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
     byRate: !!sent?.exchangeRate,
     input: sent?.exchangeRate ?? decimal(sent?.received)
   });
-  const [monthly, setMonthly] = useState(expense?.monthly ?? false);
+  const [months, setMonths] = useState(() =>
+    expense ? String(installmentProgress(expense, book.today)?.total ?? "") : "");
+  const [repeat, setRepeat] = useState(!!expense?.monthly && !months);
   const [category, setCategory] = useState<Category>(expense?.category ?? (purchase ? "Investment" : CATEGORIES[0]));
+  const canUseInstallments = kind === "expense" && supportsInstallments(category);
+  const hasTerm = canUseInstallments && months !== "";
+  const monthly = repeat || hasTerm;
+  const end = hasTerm ? installmentEnd(start, months) : null;
+  const plan = end ? installmentProgress({category, date:start, monthly, until:end}, book.today) : null;
   const [manualCategory, setManualCategory] = useState(!!original || !!purchase);
   const [asset, setAsset] = useState(expense?.investment?.asset ?? initialAsset ?? "");
   const [details, setDetails] = useState(!!expense?.investment?.fill || !!purchase);
@@ -78,6 +88,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
     if (confirm || book.busy) return;
     const form = new FormData(event.currentTarget);
     const read = (key: string) => String(form.get(key) ?? "").trim();
+    if (hasTerm && !end) return;
     if (purchaseFill && !minor) return setError("Check price, quantity, fee and rate. Use up to 12 decimal places and a debit of at least 0.01.");
     if (transfer && minor && quote.byRate && !credit) {
       setError("Enter a positive rate with up to 8 decimals. The amount received must be between 0.01 and 99,999,999.99 " + to + ".");
@@ -97,7 +108,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
       : incoming ? { ...common, kind:"credit", currency:unit, source, title:common.title || (source === "Other" ? "Money in" : source) }
       : { ...common, kind: "expense", currency: unit, category,
           ...(investing && {investment:{asset:asset.trim(), fill:purchaseFill}}),
-          monthly, until: monthly ? read("until") : "" };
+          monthly, until: end ?? (repeat ? read("until") : "") };
     if (!validEntry(entry)) {
       setError(investing ? "Check the date and asset. Use letters, digits, spaces, dots, dashes or underscores." :
         "Check the name and dates, including the last month of a recurring bill.");
@@ -126,7 +137,7 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
     <Dialog title={purchase ? (original ? "Edit investment" : "Record investment") : label} onClose={() => { if (!book.busy) onClose(); }}>
       <form className="transaction-form" onSubmit={save}>
         <div className="form-grid">
-          <label className="form-field"><span>{transfer ? roll("Sent (SAR)") : "Amount"}</span>
+          <label className="form-field"><span>{transfer ? roll("Sent (SAR)") : hasTerm ? "Monthly amount" : "Amount"}</span>
             <input required inputMode="decimal" placeholder="0.00" readOnly={!!purchaseFill}
               value={purchaseFill ? decimal(minor ?? undefined) : amount}
               onChange={e => setAmount(e.target.value)} />
@@ -201,7 +212,9 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
           {kind === "expense" && <label className="form-field">Category
             <select name="category" value={category} disabled={purchase} onChange={e => {
               setManualCategory(true);
-              setCategory(e.target.value as Category);
+              const next = e.target.value as Category;
+              if (!supportsInstallments(next)) setMonths("");
+              setCategory(next);
             }}>
               {CATEGORIES.map(c => <option key={c} disabled={c === "Investment" && (!book.investmentsEnabled || monthly)}>{c}</option>)}
             </select>
@@ -223,15 +236,34 @@ export function TransactionEditor({ kind, original, currency, date, book, onClos
             "Adds to your cash balance, not salary. Use Record transfer for money moved between your accounts."}</small>
         </div>}
         {kind === "expense" && !investing && <>
-          <label className="night-check">
-            <input type="checkbox" checked={monthly} onChange={e => setMonthly(e.target.checked)} />
+          {canUseInstallments && <>
+            <label className="form-field">Installment months (optional)
+              <input name="months" inputMode="numeric" placeholder="e.g. 4" value={months}
+                aria-invalid={hasTerm && !plan} aria-describedby="installment-help"
+                onChange={e => { setMonths(e.target.value); setRepeat(false); }} />
+            </label>
+            <div id="installment-help" aria-live="polite">
+              {plan ? <div className="remit-note">
+                <strong>{minor ? book.hidden ? "Monthly installments" :
+                  <>{roll(money(minor,unit))} × {plan.total} = {roll(money(minor * plan.total,unit))}</> :
+                  "Enter the amount per month"}</strong>
+                <small>Final payment: {dateLabel(parseDateKey(plan.finalDate), {day:"numeric", month:"short", year:"numeric"})}</small>
+                {expense && <small>{plan.remaining ? <>{plan.remaining} of {plan.total} left today
+                  {!!minor && !book.hidden && <> · {roll(money(minor * plan.remaining,unit))}</>}</> : "Paid in full"}</small>}
+              </div> : hasTerm ? <small role="alert" className="ledger-error">
+                Enter a positive whole number of months and a valid first date.
+              </small> : <small>For installments, enter the monthly amount above. Payments start on the selected date.</small>}
+            </div>
+          </>}
+          {!hasTerm && <label className="night-check">
+            <input type="checkbox" checked={repeat} onChange={e => setRepeat(e.target.checked)} />
             <strong>Repeat monthly</strong>
-          </label>
-          {monthly && <label className="form-field">Last month (optional)
+          </label>}
+          {repeat && <label className="form-field">Last month (optional)
             <input type="month" name="until" min={start.slice(0,7)} defaultValue={expense?.until} />
             <small>Leave blank to continue indefinitely. Shorter months use their last day.</small>
           </label>}
-          {expense?.monthly && <small>Changes apply to the whole series. Set a last month to stop future bills without deleting history.</small>}
+          {expense?.monthly && <small>Changes apply to the whole series, including past payments.</small>}
         </>}
         <label className="form-field">Notes
           <textarea name="notes" maxLength={600} defaultValue={original?.notes} placeholder="Optional details" />
