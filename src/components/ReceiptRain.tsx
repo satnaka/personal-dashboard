@@ -6,6 +6,7 @@ import { money, type Category, type Currency, type LedgerEntry } from "../lib/ex
 const motifs: Record<Category,string[]> = {
   "Food & dining":["🍜","🍕","🍱","🥤"], Groceries:["🛒","🥦","🥕","🍎","🥑"],
   Transport:["🚕","🚆","🚗"], Housing:["🏠","🔑"], Utilities:["💡","💧","⚡"],
+  "Gas/Fuel":["⛽","🚗"], Card:["💳","🧾"], Loan:["🏦","💸"], "Tabby/Tamara":["📅","🛍️","🧾"],
   Shopping:["🛍️","🛒","🎁"], Health:["🩺","💊","🩹"], Family:["💗","🏡"],
   Subscriptions:["🎟️","🗓️"], Travel:["✈️","🧳","🏝️"], Leisure:["🎬","🍿","🎮"],
   Education:["📚","✏️","🎓"], Investment:["🌱","🪙","📈"], Other:["🧾","💸"]

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DutyDashboard } from "../src/components/DutyDashboard";
 import { offsetMonth, type Ledger } from "../src/lib/expenses";
 import { priceUrl } from "../src/lib/market";
@@ -388,6 +388,28 @@ it("keeps opening balances separate and records the previous month's actual depo
   click("Next month");
   expect(await screen.findByRole("button",{name:"SAR expenses"})).toHaveTextContent("11,800.25");
   expect(screen.getByRole("button",{name:"MYR expenses"})).toHaveTextContent("425.75");
+},20000);
+
+it("keeps Card as a separate expense category and payment method", async () => {
+  click("Expenses");
+  await screen.findByRole("button",{name:"SAR expenses"});
+  click("Add expense");
+  const categories = screen.getByLabelText("Category") as HTMLSelectElement;
+  expect(Array.from(categories.options, option => option.value))
+    .toEqual(expect.arrayContaining(["Gas/Fuel", "Card", "Loan", "Tabby/Tamara"]));
+  fill("Category","Card");
+  fill("Name or merchant","Statement payment");
+  fill("Amount","50");
+  click("Save expense");
+  const row = await screen.findByRole("button",{name:/Statement payment/});
+  expect(book.entries[0]).toMatchObject({category:"Card", method:"Card", amount:5000});
+  expect(within(row).getByText("Card")).toBeInTheDocument();
+  fireEvent.click(row);
+  expect(screen.getByLabelText("Category")).toHaveValue("Card");
+  fill("Payment method","Bank");
+  click("Save changes");
+  await screen.findByText("Card · Bank");
+  expect(book.entries).toMatchObject([{category:"Card", method:"Bank", amount:5000}]);
 },20000);
 
 it("logs a recurring bill, persists visibility and opens the correct day and currency", async () => {

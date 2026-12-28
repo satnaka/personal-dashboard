@@ -1,8 +1,8 @@
 import { roll } from "./NumberTicker";
 import { useState } from "react";
 import {
-  ArrowDownLeft, ArrowUpRight, Banknote, Bus, ChevronRight, GraduationCap,
-  Heart, House, Plane, Popcorn, Repeat2, Search, ShoppingBag, ShoppingCart, Stethoscope,
+  ArrowDownLeft, ArrowUpRight, Banknote, Bus, CalendarClock, ChevronRight, CreditCard, Fuel, GraduationCap,
+  Heart, House, Landmark, Plane, Popcorn, Repeat2, Search, ShoppingBag, ShoppingCart, Stethoscope,
   Trash2, TrendingUp, Utensils, X, Zap
 } from "lucide-react";
 import { dateLabel } from "../lib/calendar";
@@ -14,7 +14,8 @@ import { periodName } from "./SalaryHistory";
 import { masked } from "./ExpenseOverview";
 
 const icons = {
-  "Food & dining": Utensils, Groceries: ShoppingCart, Transport: Bus, Housing: House,
+  "Food & dining": Utensils, Groceries: ShoppingCart, Transport: Bus, "Gas/Fuel": Fuel, Housing: House,
+  Card: CreditCard, Loan: Landmark, "Tabby/Tamara": CalendarClock,
   Utilities: Zap, Shopping: ShoppingBag, Health: Stethoscope, Family: Heart, Subscriptions: Repeat2,
   Travel: Plane, Leisure: Popcorn, Education: GraduationCap, Investment: TrendingUp, Other: Banknote
 };
@@ -122,7 +123,8 @@ export function TransactionHistory({ account, hidden, day, clearDay, edit, add, 
                   <i><Icon size={18} /></i>
                   <span><b>{(entry.kind === "salary" || entry.kind === "credit" || entry.kind === "sale") && date <= book.today && <span className="entry-in">IN </span>}
                     {entry.kind === "adjustment" ? "Balance adjustment" : entry.kind === "salary" ? "Salary" : entry.title}</b>
-                    <small>{entry.kind==="transfer" ? roll(category(row)) : category(row)}{"method" in entry && " · " + entry.method}</small></span>
+                    <small>{entry.kind==="transfer" ? roll(category(row)) : category(row)}
+                      {"method" in entry && (entry.kind !== "expense" || entry.method !== entry.category) && " · " + entry.method}</small></span>
                   <span className="statement-amount">
                     <strong>{hidden ? masked : roll((value > 0 ? "+" : "") + amountText(value))}</strong>
                     <small>{date > book.today ? "Scheduled" : hidden ? "Bal. "+masked : roll("Bal. "+amountText(row.balance))}</small>

@@ -49,6 +49,15 @@ function request(id: number, change?: object, month = "2026-03", owner = id === 
 }
 
 describe("authenticated expense records", () => {
+  it.each(["Gas/Fuel", "Card", "Loan", "Tabby/Tamara"])("saves and reloads %s as an expense", async category => {
+    const expense = {...entry, category, method:"Bank", monthly:category === "Loan" || category === "Tabby/Tamara"};
+    expect((await request(1, {action:"save", entry:expense})).status).toBe(200);
+    const ledger: Ledger = await (await request(1)).json();
+    expect(ledger.entries).toEqual([{...expense, revision:1}]);
+    expect(statements(ledger, "2026-03", "2026-03-31")[1]).toMatchObject({spent:expense.amount, balance:-expense.amount});
+    expect(statements(ledger, "2026-04", "2026-04-30")[1].spent).toBe(expense.monthly ? expense.amount : 0);
+  });
+
   it("replaces a month's opening once, including across archived years, and can resume carry",async()=>{
     const rule = {id:"carry:MYR:2026-03",kind:"carry",currency:"MYR",month:"2026-03",revision:0,includePrevious:false};
     const save = (record:object)=>request(1,{action:"save",entry:record});

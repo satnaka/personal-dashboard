@@ -4,8 +4,9 @@ export const CURRENCIES = ["SAR", "MYR", "PHP"] as const;
 export type Currency = typeof CURRENCIES[number];
 export type Destination = Exclude<Currency, "SAR">;
 export const CATEGORIES = [
-  "Food & dining", "Groceries", "Transport", "Housing", "Utilities", "Shopping",
-  "Health", "Family", "Subscriptions", "Travel", "Leisure", "Education", "Investment", "Other"
+  "Food & dining", "Groceries", "Transport", "Gas/Fuel", "Housing", "Utilities", "Shopping",
+  "Card", "Loan", "Tabby/Tamara", "Health", "Family", "Subscriptions", "Travel", "Leisure",
+  "Education", "Investment", "Other"
 ] as const;
 export type Category = typeof CATEGORIES[number];
 export const MONEY_IN_TYPES = ["Money borrowed", "Debt repaid to me", "Refund", "Gift", "Side income", "Other"] as const;
