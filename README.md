@@ -353,9 +353,20 @@ Cloudflare Pages, Pages Functions, and the `personal-duty-dashboard-db` D1
 database.
 
 ```bash
-pnpm build
+pnpm test
 pnpm deploy
 ```
+
+`pnpm deploy` first runs `pnpm run build:pages`. This builds the frontend and
+checks the D1 binding in the compiled Functions bundle against `wrangler.jsonc`.
+For direct API uploads, use the verified bundle, routes and build metadata in
+`artifacts/pages/` from that same run, alongside the assets in `dist/`.
+Never publish the bundle or its source maps as static assets.
+
+After deployment, check `GET /api/auth` with a deliberately invalid session
+cookie (`personal_dashboard_session=not-a-real-session`). Expect HTTP 200
+with `authenticated: false`. Without a cookie the handler skips the D1 lookup,
+so a successful anonymous request alone does not verify the binding.
 
 `wrangler.jsonc` contains the Pages output and D1 binding. Database schema
 changes live in `migrations/` and are applied with Wrangler before deployment.

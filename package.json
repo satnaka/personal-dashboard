@@ -6,9 +6,10 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -p tsconfig.app.json && vite build",
+    "build:pages": "pnpm run build && node scripts/build-pages.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "deploy": "pnpm run build && wrangler pages deploy dist --project-name personal-duty-dashboard --branch main",
+    "deploy": "pnpm run build:pages && wrangler pages deploy dist --project-name personal-duty-dashboard --branch main",
     "deploy:legacy": "pnpm run build && wrangler deploy --config wrangler.legacy.jsonc",
     "preview:cloudflare": "pnpm run build && wrangler pages dev dist"
   },
